@@ -1,0 +1,3 @@
+import React from 'react';import{diffText}from'../lib/diff';
+export function DiffView({before,after}:{before:string;after:string}){return <div className="diff-view" aria-label="Draft comparison">{diffText(before,after).map((part,i)=>part.kind==='delete'?<del key={i}>{part.value}</del>:part.kind==='insert'?<ins key={i}>{part.value}</ins>:<span key={i}>{part.value}</span>)}</div>}
+export function downloadText(name:string,text:string){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}

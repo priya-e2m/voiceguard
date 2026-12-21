@@ -1,0 +1,4 @@
+import type { Suggestion } from '../services/api';
+export type ScoreBreakdown={naming:number;bannedTerms:number;tone:number;claims:number};
+export function brandScore(suggestions:readonly Suggestion[]):number{const pending=suggestions.filter(s=>s.status==='pending'||s.status==='stale'||s.status==='conflicted');return Math.max(0,100-pending.reduce((n,s)=>n+(s.severity==='high'?16:s.severity==='low'?5:10),0));}
+export function scoreBreakdown(suggestions:readonly Suggestion[]):ScoreBreakdown{const result:ScoreBreakdown={naming:100,bannedTerms:100,tone:100,claims:100};for(const s of suggestions){if(s.status!=='pending')continue;const key=s.issue_type.toLowerCase().includes('product')?'naming':s.issue_type.toLowerCase().includes('banned')?'bannedTerms':s.issue_type.toLowerCase().includes('tone')?'tone':'claims';result[key]=Math.max(0,result[key]-(s.severity==='high'?25:15));}return result;}

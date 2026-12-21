@@ -1,0 +1,2 @@
+import{describe,it,expect}from'vitest';import{diffText}from'./diff';
+describe('diffText',()=>{it('marks deletions and insertions while preserving unchanged text',()=>expect(diffText('a bad draft','a good draft')).toEqual([{value:'a ',kind:'equal'},{value:'bad',kind:'delete'},{value:'good',kind:'insert'},{value:' draft',kind:'equal'}]));it('handles identical strings',()=>expect(diffText('same text','same text')).toEqual([{value:'same text',kind:'equal'}]))});

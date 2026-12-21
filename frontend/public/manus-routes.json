@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"Draft review"},{"path":"/clients","title":"Clients"},{"path":"/clients/:id","title":"Client detail"},{"path":"/clients/:id/guide","title":"Brand guide"},{"path":"/review","title":"Draft review"},{"path":"/history","title":"Review history"},{"path":"/history/:id","title":"Review detail"}]}
