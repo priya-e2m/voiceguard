@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import clients, reviews, suggestions
+from app.routers import clients, reviews, suggestions, workspaces
 
 settings = get_settings()
 
@@ -38,3 +38,4 @@ def health_check() -> dict[str, str]:
 app.include_router(clients.router)
 app.include_router(reviews.router)
 app.include_router(suggestions.router)
+app.include_router(workspaces.router)

@@ -36,6 +36,14 @@ See [`.env.example`](.env.example) for all variables:
    - `ai` issues catch `"Buy now before it's gone!"` (aggressive sales language) and `"You will see instant overnight results, guaranteed."` (immediate-result promise), quoting GlowNest's guide verbatim.
 4. **Accept/Dismiss & Finalize**: Accept or dismiss each suggestion, then save the final draft.
 
+## Client Workspaces & Draft Versioning
+
+Each client has an isolated workspace (`/clients/{id}/workspace`) with:
+- **Draft Management**: Create, search, filter, sort, and archive drafts (`/clients/{id}/drafts`).
+- **Append-Only Version History**: Every edit, accepted suggestion, rewrite, or restore is tracked in `draft_versions` with 60-second autosave collapsing for consecutive manual edits.
+- **Diff & Restore**: Compare any two versions with unified diffs (`/diff?from=1&to=3`) and restore prior versions as new append-only versions (`/versions/{v}/restore`).
+- **Activity Feed**: Paginated audit trail of draft creation, reviews, suggestion acceptances, restores, and archives (`/clients/{id}/activity`).
+
 ## Screenshots
 
 > _Placeholder: Add UI screenshots here once the frontend UI is integrated._
@@ -55,3 +63,24 @@ See [`.env.example`](.env.example) for all variables:
 1. Import the repository in Vercel with **Root Directory** set to `frontend`.
 2. Set `VITE_API_URL` to your Railway backend URL.
 3. Deploy (`npm run build` outputs to `dist/`).
+
+## Git Workflow (PRs, Staging & Merging)
+
+This repository is organized with feature branches so you can practice raising Pull Requests and merging through `staging` into `main`:
+
+- `main` — production-ready baseline
+- `staging` — integration/pre-release branch
+- Feature branches:
+  - `feature/project-setup`
+  - `feature/database-ingestion`
+  - `feature/hard-rule-engine`
+  - `feature/ai-reviewer`
+  - `feature/review-history`
+  - `feature/deployment-ci`
+  - `feature/verified-rewrite`
+  - `feature/client-workspaces`
+
+To practice:
+1. Open a Pull Request on GitHub from a `feature/*` branch into `staging`.
+2. Review the diff, ensure CI passes, and merge into `staging`.
+3. Open a Pull Request from `staging` into `main` to release.

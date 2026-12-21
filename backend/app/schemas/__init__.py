@@ -1,6 +1,13 @@
 from app.schemas.schemas import (
+    ActivityEventOut,
     ClientCreate,
     ClientOut,
+    DiffOut,
+    DraftCreate,
+    DraftDetailOut,
+    DraftOut,
+    DraftUpdate,
+    DraftVersionOut,
     GuideUploadResponse,
     ReviewCreate,
     ReviewFinalize,
@@ -11,11 +18,20 @@ from app.schemas.schemas import (
     RuleOut,
     SuggestionOut,
     SuggestionStatusUpdate,
+    ViolatedRuleStat,
+    WorkspaceStatsOut,
 )
 
 __all__ = [
+    "ActivityEventOut",
     "ClientCreate",
     "ClientOut",
+    "DiffOut",
+    "DraftCreate",
+    "DraftDetailOut",
+    "DraftOut",
+    "DraftUpdate",
+    "DraftVersionOut",
     "GuideUploadResponse",
     "RuleOut",
     "SuggestionOut",
@@ -26,4 +42,6 @@ __all__ = [
     "RewriteVerification",
     "SuggestionStatusUpdate",
     "ReviewFinalize",
+    "ViolatedRuleStat",
+    "WorkspaceStatsOut",
 ]

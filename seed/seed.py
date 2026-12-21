@@ -1,8 +1,9 @@
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 
 from app.database import SessionLocal
-from app.models import BrandGuide, Client
+from app.models import ActivityEvent, BrandGuide, Client, Draft, DraftVersion, Review, Rule, Suggestion
 from app.services.embeddings import EmbeddingProvider, get_embedding_provider
 from app.services.ingestion import ExtractedRuleItem, ingest_brand_guide
 
@@ -113,6 +114,160 @@ class _ZeroFallbackEmbedder(EmbeddingProvider):
         return [[0.0] * 768 for _ in texts]
 
 
+def _seed_client_workspace(db, client: Client) -> None:
+    """Seed 2-3 drafts per client with multiple versions, reviews, and activity events."""
+    now = datetime.now(timezone.utc)
+    rules = db.query(Rule).filter(Rule.client_id == client.id).all()
+    first_rule = rules[0] if rules else None
+
+    sample_drafts_by_client = {
+        "GlowNest": [
+            {
+                "title": "Spring Serum Launch Email",
+                "writer_name": "Maya Lin",
+                "status": "in_review",
+                "latest_score": 85,
+                "versions": [
+                    ("created", "Initial draft created", "Glownest is here with a miracle serum!"),
+                    ("manual_edit", "Expanded body copy", "GlowNest is here with a miracle serum for your daily routine."),
+                    ("accepted_suggestion", "Replaced banned word", "GlowNest is here with an effective serum for your daily routine."),
+                ],
+            },
+            {
+                "title": "Evening Routine Social Post",
+                "writer_name": "Alex Rivera",
+                "status": "finalized",
+                "latest_score": 100,
+                "versions": [
+                    ("created", "Initial draft created", "Wind down with GlowNest gentle cleanser."),
+                    ("manual_edit", "Polished closing CTA", "Wind down with GlowNest gentle cleanser. Your skin deserves calm care."),
+                ],
+            },
+        ],
+        "FinEdge": [
+            {
+                "title": "Q2 Portfolio Update",
+                "writer_name": "Jordan Patel",
+                "status": "in_review",
+                "latest_score": 90,
+                "versions": [
+                    ("created", "Initial draft created", "FinEdge offers risk-free growth for every investor."),
+                    ("accepted_suggestion", "Softened risk claim", "FinEdge offers lower-risk growth options; all investments carry risk."),
+                ],
+            },
+            {
+                "title": "Retirement Planning Guide",
+                "writer_name": "Jordan Patel",
+                "status": "draft",
+                "latest_score": 95,
+                "versions": [
+                    ("created", "Initial draft created", "Plan ahead with FinEdge transparent fee tools."),
+                    ("manual_edit", "Added risk disclosure", "Plan ahead with FinEdge transparent fee tools. Investing involves risk."),
+                ],
+            },
+        ],
+        "RebelFit": [
+            {
+                "title": "30-Day Strength Challenge",
+                "writer_name": "Samira Khan",
+                "status": "in_review",
+                "latest_score": 85,
+                "versions": [
+                    ("created", "Initial draft created", "RebelFit makes getting strong easy and effortless."),
+                    ("accepted_suggestion", "Updated workout framing", "RebelFit makes getting strong achievable and rewarding."),
+                ],
+            },
+            {
+                "title": "Morning Mobility Reel Script",
+                "writer_name": "Samira Khan",
+                "status": "finalized",
+                "latest_score": 100,
+                "versions": [
+                    ("created", "Initial draft created", "Show up for 10 minutes with RebelFit."),
+                    ("manual_edit", "Added punchy closer", "Show up for 10 minutes with RebelFit. Move with purpose."),
+                ],
+            },
+        ],
+    }
+
+    drafts_spec = sample_drafts_by_client.get(client.name, [])
+    for idx, spec in enumerate(drafts_spec):
+        versions_spec = spec["versions"]
+        draft = Draft(
+            client_id=client.id,
+            title=spec["title"],
+            current_text=versions_spec[-1][2],
+            status=spec["status"],
+            writer_name=spec["writer_name"],
+            latest_score=spec["latest_score"],
+            created_at=now - timedelta(days=2 - idx),
+            updated_at=now - timedelta(hours=idx + 1),
+        )
+        db.add(draft)
+        db.flush()
+
+        for v_num, (change_type, summary, text) in enumerate(versions_spec, start=1):
+            db.add(
+                DraftVersion(
+                    draft_id=draft.id,
+                    client_id=client.id,
+                    version_number=v_num,
+                    text=text,
+                    change_type=change_type,
+                    summary=summary,
+                    created_at=now - timedelta(days=2 - idx, hours=len(versions_spec) - v_num),
+                )
+            )
+
+        review = Review(
+            client_id=client.id,
+            original_draft=versions_spec[0][2],
+            final_draft=versions_spec[-1][2] if spec["status"] == "finalized" else None,
+            status="finalized" if spec["status"] == "finalized" else "pending",
+            created_at=now - timedelta(hours=idx + 2),
+        )
+        db.add(review)
+        db.flush()
+
+        if first_rule is not None:
+            db.add(
+                Suggestion(
+                    review_id=review.id,
+                    rule_id=first_rule.id,
+                    source="code",
+                    issue_type=first_rule.rule_type,
+                    start_offset=0,
+                    end_offset=min(8, len(versions_spec[0][2])),
+                    original_text=versions_spec[0][2][:8],
+                    rule_quote=first_rule.original_quote,
+                    explanation=f"Check {first_rule.rule_type} compliance.",
+                    suggested_fix=first_rule.replacement or first_rule.pattern,
+                    status="accepted",
+                )
+            )
+
+        db.add(
+            ActivityEvent(
+                client_id=client.id,
+                draft_id=draft.id,
+                event_type="draft_created",
+                event_metadata={"title": draft.title, "writer_name": draft.writer_name},
+                created_at=now - timedelta(days=2 - idx),
+            )
+        )
+        db.add(
+            ActivityEvent(
+                client_id=client.id,
+                draft_id=draft.id,
+                event_type="review_run",
+                event_metadata={"review_id": review.id, "score": spec["latest_score"]},
+                created_at=now - timedelta(hours=idx + 2),
+            )
+        )
+
+    db.commit()
+
+
 def run_seed() -> None:
     db = SessionLocal()
     try:
@@ -154,6 +309,11 @@ def run_seed() -> None:
                     embedding_provider=embedder,
                     extracted_rules=entry["fallback_rules"],
                 )
+
+            existing_draft = db.query(Draft).filter(Draft.client_id == client.id).first()
+            if not existing_draft:
+                _seed_client_workspace(db, client)
+
         print("Seed completed successfully.")
     finally:
         db.close()
