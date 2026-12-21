@@ -1,0 +1,37 @@
+from dataclasses import dataclass
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+
+@dataclass
+class RetrievedChunk:
+    id: str
+    content: str
+
+
+def retrieve_client_chunks(
+    db: Session,
+    client_id: str,
+    query_embedding: list[float],
+    limit: int = 5,
+) -> list[RetrievedChunk]:
+    """Retrieve top-k guide chunks for a single client, filtering by client_id in SQL WHERE."""
+    embedding_literal = "[" + ",".join(str(x) for x in query_embedding) + "]"
+    stmt = text(
+        """
+        SELECT id, content
+        FROM guide_chunks
+        WHERE client_id = :client_id
+        ORDER BY embedding <=> CAST(:query_embedding AS vector)
+        LIMIT :limit
+        """
+    )
+    rows = db.execute(
+        stmt,
+        {
+            "client_id": client_id,
+            "query_embedding": embedding_literal,
+            "limit": limit,
+        },
+    ).fetchall()
+    return [RetrievedChunk(id=str(row.id), content=row.content) for row in rows]
