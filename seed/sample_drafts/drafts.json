@@ -1,0 +1,32 @@
+[
+  {
+    "title": "GlowNest Serum Launch",
+    "recommended_client": "GlowNest",
+    "draft": "Glownest is here with a miracle serum! Buy now before it's gone! You will see instant overnight results, guaranteed."
+  },
+  {
+    "title": "FinEdge Social Promo",
+    "recommended_client": "FinEdge",
+    "draft": "Finedge offers risk-free investing with guaranteed returns! Join thousands of smart investors today and watch your wealth grow effortlessly without any downside. Don't wait—this explosive opportunity is only available for a limited time, so sign up right now and start building your future!"
+  },
+  {
+    "title": "RebelFit Bootcamp",
+    "recommended_client": "RebelFit",
+    "draft": "Rebelfit makes getting in shape easy and effortless. If you are lazy and skipped the gym again, our program was designed by trainers to fix your mistakes."
+  },
+  {
+    "title": "Cross-Client Hype Draft",
+    "recommended_client": "GlowNest",
+    "draft": "This miracle formula is guaranteed to deliver instant results. Buy now!"
+  },
+  {
+    "title": "Cross-Client Finance & Fitness",
+    "recommended_client": "FinEdge",
+    "draft": "Building wealth with Finedge is easy and risk-free, with guaranteed returns every quarter."
+  },
+  {
+    "title": "RebelFit Passive & Shaming",
+    "recommended_client": "RebelFit",
+    "draft": "Greatness is achieved when excuses are left behind by Rebelfit members who used to be out of shape."
+  }
+]
