@@ -3,6 +3,7 @@ from app.models.entities import (
     Client,
     GuideChunk,
     Review,
+    Rewrite,
     Rule,
     Suggestion,
 )
@@ -13,5 +14,6 @@ __all__ = [
     "GuideChunk",
     "Rule",
     "Review",
+    "Rewrite",
     "Suggestion",
 ]

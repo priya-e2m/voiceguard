@@ -81,3 +81,23 @@ class SuggestionStatusUpdate(BaseModel):
 
 class ReviewFinalize(BaseModel):
     final_draft: str = Field(..., min_length=1)
+
+
+class RewriteChange(BaseModel):
+    original: str
+    revised: str
+    rule_quote: str
+
+
+class RewriteVerification(BaseModel):
+    hard_violations: int
+    ai_issues: int
+    attempts: int
+    status: Literal["verified", "partial"]
+    score: int
+
+
+class RewriteResponse(BaseModel):
+    rewritten_text: str
+    changes: list[RewriteChange] = Field(default_factory=list)
+    verification: RewriteVerification

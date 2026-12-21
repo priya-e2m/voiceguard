@@ -1,0 +1,1 @@
+{"root":["./src/main.tsx","./src/vite-env.d.ts","./src/components/DiffView.tsx","./src/components/ErrorBoundary.tsx","./src/lib/diff.test.ts","./src/lib/diff.ts","./src/lib/score.test.ts","./src/lib/score.ts","./src/lib/suggestionEngine.test.ts","./src/lib/suggestionEngine.ts","./src/services/api.test.ts","./src/services/api.ts","./vite.config.ts"],"version":"5.6.3"}

@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -125,3 +125,14 @@ class Suggestion(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
 
     review: Mapped["Review"] = relationship(back_populates="suggestions")
+
+
+class Rewrite(Base):
+    __tablename__ = "rewrites"
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
+    review_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("reviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    rewritten_text: Mapped[str] = mapped_column(Text, nullable=False)
+    verification: Mapped[dict] = mapped_column(JSON, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

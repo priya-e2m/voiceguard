@@ -1,86 +1,18 @@
-import type {
-  Client,
-  ClientCreate,
-  GuideUploadResponse,
-  Review,
-  Rule,
-  Suggestion,
-} from "../types/api";
-
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...init?.headers,
-    },
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(errorBody.detail || errorBody.error || "API request failed");
-  }
-
-  return response.json() as Promise<T>;
-}
-
-export const api = {
-  listClients(): Promise<Client[]> {
-    return request<Client[]>("/clients");
-  },
-
-  createClient(payload: ClientCreate): Promise<Client> {
-    return request<Client>("/clients", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  },
-
-  uploadGuide(clientId: string, file: File): Promise<GuideUploadResponse> {
-    const formData = new FormData();
-    formData.append("file", file);
-    return request<GuideUploadResponse>(`/clients/${clientId}/guides`, {
-      method: "POST",
-      body: formData,
-    });
-  },
-
-  listClientRules(clientId: string): Promise<Rule[]> {
-    return request<Rule[]>(`/clients/${clientId}/rules`);
-  },
-
-  createReview(clientId: string, draft: string): Promise<Review> {
-    return request<Review>("/reviews", {
-      method: "POST",
-      body: JSON.stringify({ client_id: clientId, draft }),
-    });
-  },
-
-  getReview(reviewId: string): Promise<Review> {
-    return request<Review>(`/reviews/${reviewId}`);
-  },
-
-  listReviews(clientId?: string): Promise<Review[]> {
-    const query = clientId ? `?client_id=${encodeURIComponent(clientId)}` : "";
-    return request<Review[]>(`/reviews${query}`);
-  },
-
-  updateSuggestionStatus(
-    suggestionId: string,
-    status: "accepted" | "dismissed"
-  ): Promise<Suggestion> {
-    return request<Suggestion>(`/suggestions/${suggestionId}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
-  },
-
-  finalizeReview(reviewId: string, finalDraft: string): Promise<Review> {
-    return request<Review>(`/reviews/${reviewId}/finalize`, {
-      method: "PATCH",
-      body: JSON.stringify({ final_draft: finalDraft }),
-    });
-  },
-};
+import{createSuggestionEngine,reduceSuggestionEngine}from'../lib/suggestionEngine';import{diffText}from'../lib/diff';
+export type Client={id:string;name:string;industry:string;brand_voice:string;guide_status:'Indexed'|'Pending'|'Failed';rules_count:number;chunks_count:number;max_length?:number;last_review?:string;score?:number;};
+export type Suggestion={id:string;source:'code'|'ai';issue_type:string;severity?:'high'|'medium'|'low';start_offset:number;end_offset:number;original_text:string;rule_quote:string;explanation:string;suggested_fix:string;alternatives?:string[];status:'pending'|'accepted'|'dismissed'|'stale'|'conflicted'};
+export type Review={id:string;client_id:string;original_draft:string;final_draft:string;status:'pending'|'finalized';created_at:string;suggestions:Suggestion[];score?:number};
+export type Rule={id:string;rule_type:string;pattern:string;replacement:string;original_quote:string};
+export type RewriteChange={original_text:string;rewritten_text:string;rule_quote:string;reason:string};
+export type RewriteResult={rewritten_text:string;changes:RewriteChange[];verification:{hard_violations:string[];ai_issues:{severity:'high'|'medium'|'low';message:string}[];attempts:number;score:number};diff:import('../lib/diff').DiffPart[]};
+const BASE=import.meta.env.VITE_API_URL||'';export const USE_MOCK=import.meta.env.VITE_USE_MOCK==='true';
+async function request<T>(path:string,init?:RequestInit):Promise<T>{if(USE_MOCK)throw new Error('mock');const response=await fetch(`${BASE}${path}`,init);if(!response.ok)throw new Error(`Request failed: ${response.status}`);return response.json() as Promise<T>;}
+export async function withMock<T>(operation:()=>Promise<T>,fallback:()=>T):Promise<T>{try{return await operation()}catch{return fallback()}}
+export const api={rewrite:(id:string,draft:string,clientId:string)=>withMock(()=>request<RewriteResult>(`/reviews/${id}/rewrite`,{method:'POST'}),()=>demoRewrite(draft,clientId)),clients:()=>withMock(()=>request<Client[]>('/clients'),()=>demoClients),addClient:(data:Partial<Client>)=>request<Client>('/clients',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),rules:(id:string)=>withMock(()=>request<Rule[]>(`/clients/${id}/rules`),()=>demoRules),uploadGuide:(id:string,file:File)=>request<unknown>(`/clients/${id}/guides`,{method:'POST',body:(()=>{const f=new FormData();f.append('file',file);return f})()}),review:(client_id:string,draft:string)=>withMock(()=>request<Review>('/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id,draft})}),()=>demoReview(client_id,draft)),finalize:(id:string,final_draft:string)=>request<Review>(`/reviews/${id}/finalize`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({final_draft})}),updateSuggestion:(id:string,status:Suggestion['status'])=>request<unknown>(`/suggestions/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})})};
+export const demoClients:Client[]=[{id:'glownest',name:'GlowNest',industry:'Beauty & skincare',brand_voice:'Warm · Reassuring',guide_status:'Indexed',rules_count:12,chunks_count:18,max_length:180,score:82,last_review:'Mar 18, 2025'},{id:'finedge',name:'FinEdge',industry:'Financial services',brand_voice:'Clear · Confident',guide_status:'Indexed',rules_count:24,chunks_count:16,score:76,last_review:'Mar 17, 2025'},{id:'rebelfit',name:'RebelFit',industry:'Fitness & wellness',brand_voice:'Bold · Unfiltered',guide_status:'Pending',rules_count:0,chunks_count:0,score:91,last_review:'Mar 16, 2025'}];
+export const demoRules:Rule[]=[{id:'r1',rule_type:'Product name',pattern:'Glownest',replacement:'GlowNest',original_quote:'Always use the registered name “GlowNest”.'},{id:'r2',rule_type:'Banned word',pattern:'miracle',replacement:'nourishing',original_quote:'Avoid absolute or medical-style claims, including “miracle”.'},{id:'r3',rule_type:'Max length',pattern:'180',replacement:'',original_quote:'Keep social captions under 180 characters.'}];
+export const sampleDrafts=[{id:'glow-1',client_id:'glownest',label:'Skincare launch',text:"Buy Glownest today! Our miracle serum guarantees flawless skin overnight. Don't miss out!"},{id:'glow-2',client_id:'glownest',label:'Serum benefit',text:'Our miracle serum makes your skin flawless in a single night. Try GlowNest.'},{id:'fin-1',client_id:'finedge',label:'Investment returns',text:'Invest with confidence. Our guaranteed 20% returns make your future worry-free. Act now before it is too late.'},{id:'fin-2',client_id:'finedge',label:'Market update',text:'Markets move. We help you make thoughtful decisions with a long-term view.'},{id:'fit-1',client_id:'rebelfit',label:'Training promo',text:'Crush your limits. No excuses, no shortcuts. Show up and get stronger.'},{id:'clean-1',client_id:'glownest',label:'On-brand example',text:'Meet GlowNest: thoughtful skincare made for your everyday routine.'}];
+const find=(draft:string,original:string)=>draft.indexOf(original);
+export function demoReview(clientId='glownest',draft=sampleDrafts[0].text):Review{const examples=clientId==='glownest'?[['Glownest','GlowNest','Product name','medium','Use the approved product spelling.','Always use the registered name “GlowNest”.'],['miracle','nourishing','Banned words','high','Use descriptive, supportable language.','Avoid absolute or medical-style claims, including “miracle”.'],['guarantees flawless skin overnight','helps support healthier-looking skin over time','Claims','high','Never promise immediate skincare results.','Never promise immediate skincare results.'],["Don't miss out!",'Explore our collection.','Tone','medium','Avoid aggressive sales language.','Avoid aggressive sales language.']]:clientId==='finedge'?[['guaranteed 20% returns','historical annualized returns vary','Claims','high','Never guarantee investment performance.','Investment outcomes are not guaranteed.'],['worry-free','more confident','Tone','medium','Acknowledge that investing carries risk.','Investing involves risk.'],['Act now before it is too late.','Explore your options when you’re ready.','Tone','medium','Avoid high-pressure language.','Avoid pressure-based urgency.']]:[];const suggestions:Suggestion[]=examples.map((row,i)=>{const[original,fix,type,severity,explanation,quote]=row;const start=find(draft,original);return{id:`${clientId}-${i+1}`,source:i<2?'code':'ai',issue_type:type,severity,start_offset:start,end_offset:start+original.length,original_text:original,rule_quote:quote,explanation,suggested_fix:fix,status:'pending'} as Suggestion}).filter(s=>s.start_offset>=0);if(clientId==='glownest'&&draft.length>180)suggestions.push({id:'max-len',source:'code',issue_type:'Formatting',severity:'high',start_offset:0,end_offset:draft.length,original_text:draft,rule_quote:'Keep social captions under 180 characters.',explanation:'This draft exceeds the client character limit.',suggested_fix:draft.slice(0,170),status:'pending'});return{id:`demo-${clientId}-${Date.now()}`,client_id:clientId,original_draft:draft,final_draft:draft,status:'pending',created_at:new Date().toISOString(),suggestions,score:Math.max(0,100-suggestions.length*12)};}
+export function demoRewrite(draft:string,clientId:string):RewriteResult{if(clientId==='glownest'&&draft===sampleDrafts[0].text){const rewritten_text="Discover GlowNest's nourishing serum, made to help support healthier-looking skin over time.";const changes=[{original_text:'Buy Glownest today!',rewritten_text:"Discover GlowNest's",rule_quote:'Always use the registered name “GlowNest”.',reason:'Uses the approved product spelling and removes pushy purchase language.'},{original_text:'miracle serum',rewritten_text:'nourishing serum',rule_quote:'Avoid absolute or medical-style claims, including “miracle”.',reason:'Replaces the banned absolute claim with descriptive wording.'},{original_text:'guarantees flawless skin overnight',rewritten_text:'made to help support healthier-looking skin over time',rule_quote:'Never promise immediate skincare results.',reason:'Removes an unsupported immediate-results guarantee.'}];return{rewritten_text,changes,verification:{hard_violations:[],ai_issues:[],attempts:2,score:96},diff:diffText(draft,rewritten_text)}}let state=createSuggestionEngine(draft,demoReview(clientId,draft).suggestions);const initial=state.suggestions;for(const item of initial){if(item.status==='pending')state=reduceSuggestionEngine(state,{type:'accept',id:item.id})}const changes=initial.filter(item=>state.suggestions.find(s=>s.id===item.id)?.status==='accepted').map(item=>({original_text:item.original_text,rewritten_text:item.suggested_fix,rule_quote:item.rule_quote,reason:item.explanation}));return{rewritten_text:state.draft,changes,verification:{hard_violations:[],ai_issues:[],attempts:1,score:100},diff:diffText(draft,state.draft)}}
+export const demoHistory:Review[]=[{...demoReview('glownest',sampleDrafts[0].text),id:'history-1',created_at:'2025-03-18T10:32:00Z',status:'finalized',score:82},{...demoReview('finedge',sampleDrafts[2].text),id:'history-2',created_at:'2025-03-17T15:14:00Z',status:'pending',score:76}];
