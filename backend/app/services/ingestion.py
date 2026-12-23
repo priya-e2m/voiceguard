@@ -120,6 +120,8 @@ def extract_hard_rules_with_llm(raw_text: str) -> list[ExtractedRuleItem]:
         if not model:
             continue
         try:
+            from app.rate_limit import gemini_guard
+            gemini_guard()
             response = client.models.generate_content(
                 model=model, contents=prompt,
                 config=types.GenerateContentConfig(response_mime_type="application/json",
@@ -365,10 +367,10 @@ def run_ingestion_pipeline(
         now = _utcnow()
         if current_step is not None:
             current_step.status = "failed"
-            current_step.error = str(exc)
+            current_step.error = type(exc).__name__
             current_step.finished_at = now
         job.status = "failed"
-        job.error = str(exc)
+        job.error = type(exc).__name__
         job.finished_at = now
         guide.status = "failed"
         db.commit()

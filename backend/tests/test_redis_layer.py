@@ -103,10 +103,12 @@ def test_app_works_when_redis_unavailable() -> None:
 
 
 def test_rate_limit_returns_429_with_retry_after() -> None:
-    client = TestClient(app)
-    with patch("app.services.cache.check_rate_limit", return_value=(False, 42)):
-        response = client.post("/reviews", json={"client_id": "c1", "draft": "test draft"})
-
-    assert response.status_code == 429
-    assert response.headers.get("Retry-After") == "42"
+    from app.rate_limit import consume
+    from fastapi import HTTPException
+    import pytest
+    with patch("app.rate_limit.store.consume", return_value=(False, 0, 42)):
+        with pytest.raises(HTTPException) as error:
+            consume("user:test:review", [(10, 60)])
+    assert error.value.status_code == 429
+    assert error.value.headers["Retry-After"] == "42"
 

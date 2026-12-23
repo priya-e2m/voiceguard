@@ -35,9 +35,11 @@ class FakeAIReviewer(AIReviewerProvider):
         )
 
 
-def test_client_isolation_sql_where_clause() -> None:
+def test_client_isolation_sql_where_clause(monkeypatch) -> None:
     """Verify retrieve_client_chunks always filters by client_id in SQL WHERE."""
     mock_db = MagicMock()
+    mock_db.info = {"owner_id":"test-owner"}
+    monkeypatch.setattr("app.auth.jwt.get_owned_client", lambda *args: None)
     mock_row = MagicMock(id="chunk-glow-1", content="GlowNest tone is caring.")
     mock_db.execute.return_value.fetchall.return_value = [mock_row]
 

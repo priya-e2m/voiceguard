@@ -11,7 +11,10 @@ def legacy_unit_auth(request):
         yield
         return
     from app.main import app
-    from app.routers.auth import get_current_user
+    from app.auth.jwt import get_current_user
+    from app.rate_limit import enforce
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="test-user")
+    app.dependency_overrides[enforce] = lambda: None
     yield
     app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(enforce, None)

@@ -8,7 +8,7 @@ export type Review={draft_id?:string|null;warnings?:string[];id:string;client_id
 export type Rule={id:string;rule_type:string;pattern:string;replacement:string|null;original_quote:string};
 export type RewriteChange={original_text:string;rewritten_text:string;rule_quote:string;reason:string};
 export type RewriteResult={rewritten_text:string;changes:RewriteChange[];verification:{hard_violations:string[];ai_issues:{severity:'high'|'medium'|'low';message:string}[];attempts:number;score:number};diff:DiffPart[]};
-export class RateLimitError extends Error {constructor(public retryAfter:number){super('Too many requests');}}
+export {RateLimitError} from './rateLimit';
 export type SetupState={version:number;clients:{name:string;status:string;stage:string;client_id?:string;error?:string}[]};
 export interface DataApi {
  setup():Promise<SetupState|null>; beginSetup(reset?:boolean):Promise<SetupState>;

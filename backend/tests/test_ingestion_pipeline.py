@@ -93,7 +93,7 @@ def test_failed_ingestion_preserves_previous_active_guide() -> None:
     assert new_guide.status == "failed"
     assert new_guide.is_active is False
     assert job.status == "failed"
-    assert "Embedding API unavailable" in (job.error or "")
+    assert job.error == "RuntimeError"
     failed_steps = [s for s in steps if s.status == "failed"]
     assert len(failed_steps) == 1
     assert failed_steps[0].step_key == "embedded"

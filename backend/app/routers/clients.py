@@ -3,9 +3,10 @@ import logging
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from rq import Queue
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from app.database import SessionLocal, get_db
-from app.routers.auth import get_current_user
+from app.auth.jwt import get_current_user
 from app.models import BrandGuide, Client, GuideChunk, IngestionJob, Rule
 from app.schemas import (
     ClientCreate,
@@ -33,15 +34,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/clients", tags=["clients"])
 
 
-def run_guide_ingestion_job(guide_id: str, job_id: str | None = None, from_step: str | None = None) -> None:
+def reserve_ingestion(db, client_id, exclude=None):
+    db.execute(text("select pg_advisory_xact_lock(hashtextextended(:key,0))"), {"key":"ingest:"+str(client_id)})
+    q=db.query(IngestionJob).filter(IngestionJob.client_id==client_id, IngestionJob.status.in_(["pending","processing"]))
+    if exclude: q=q.filter(IngestionJob.id!=exclude)
+    if q.first():
+        raise HTTPException(409, "An ingestion is already running for this client.")
+
+def run_guide_ingestion_job(guide_id: str, job_id: str, owner_id: str, from_step: str | None = None) -> None:
     """Background job to run the 7-step ingestion pipeline for a BrandGuide."""
     db = SessionLocal()
     try:
+        db.info["owner_id"] = owner_id
         guide = db.query(BrandGuide).filter(BrandGuide.id == guide_id).first()
-        if not guide:
+        if not guide or not db.query(Client).filter(Client.id==guide.client_id, Client.owner_id==owner_id).first():
             return
         job = (
-            db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            db.query(IngestionJob).filter(IngestionJob.id == job_id, IngestionJob.guide_id == guide_id,
+                                          IngestionJob.client_id == guide.client_id).first()
             if job_id
             else db.query(IngestionJob)
             .filter(IngestionJob.guide_id == guide_id)
@@ -59,7 +69,7 @@ def run_guide_ingestion_job(guide_id: str, job_id: str | None = None, from_step:
         except OperationCancelled:
             db.rollback()
         except Exception as exc:
-            logger.exception("Guide ingestion failed for guide_id=%s: %s", guide_id, exc)
+            logger.warning("Guide ingestion failed for guide_id=%s (%s)", guide_id, type(exc).__name__)
     finally:
         db.close()
 
@@ -116,13 +126,24 @@ async def upload_brand_guide(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    user=Depends(get_current_user),
 ) -> GuideUploadResponse:
     client = db.query(Client).filter(Client.id == client_id).first()
     if not client:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
 
-    content = await file.read()
     filename = file.filename or "guide.md"
+    if not filename.lower().endswith(".md") or file.content_type not in ("text/markdown","text/x-markdown","text/plain"):
+        raise HTTPException(415, "Upload a Markdown (.md) file.")
+    content = await file.read(1048577)
+    if len(content)>1048576:
+        raise HTTPException(413, "Upload exceeds 1 MB.")
+    try:
+        if content.lstrip().startswith(b"%PDF-") or b"\x00" in content:
+            raise ValueError()
+        content.decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(415, "Upload a UTF-8 Markdown file.") from None
     try:
         raw_text = extract_text_from_upload(filename, content)
     except ValueError as exc:
@@ -131,6 +152,7 @@ async def upload_brand_guide(
     if not raw_text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded brand guide is empty.")
 
+    reserve_ingestion(db, client_id)
     existing_count = db.query(BrandGuide).filter(BrandGuide.client_id == client_id).count()
     guide = BrandGuide(
         client_id=client_id,
@@ -148,7 +170,7 @@ async def upload_brand_guide(
 
     invalidate_rules_cache(client_id)
 
-    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id)
+    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id, user.id)
 
     return GuideUploadResponse(
         guide_id=guide.id,
@@ -213,6 +235,7 @@ def retry_guide_ingestion(
     background_tasks: BackgroundTasks,
     payload: IngestionRetryRequest | None = None,
     db: Session = Depends(get_db),
+    user=Depends(get_current_user),
 ) -> IngestionJob:
     guide = (
         db.query(BrandGuide)
@@ -231,6 +254,7 @@ def retry_guide_ingestion(
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ingestion job not found.")
 
+    reserve_ingestion(db, client_id, job.id)
     from app.config import get_settings
     settings = get_settings()
     mismatch = guide.embedding_model != settings.embedding_model or guide.embedding_dim != settings.embedding_dimension
@@ -240,7 +264,7 @@ def retry_guide_ingestion(
     db.commit()
     db.refresh(job)
 
-    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id, from_step)
+    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id, user.id, from_step)
 
     return job
 

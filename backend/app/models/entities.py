@@ -19,7 +19,8 @@ def utcnow() -> datetime:
 
 class Client(Base):
     __tablename__ = "clients"
-    owner_id = mapped_column(UUID(as_uuid=False), ForeignKey("users.id",ondelete="CASCADE"), nullable=True, index=True)
+    # The migration owns the cross-schema FK to auth.users.
+    owner_id = mapped_column(UUID(as_uuid=False), nullable=False, index=True)
     archived = mapped_column(Boolean,default=False,nullable=False)
     max_length = mapped_column(Integer,nullable=True)
 

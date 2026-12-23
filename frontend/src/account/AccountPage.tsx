@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {z} from 'zod';
 import {UserRound,KeyRound,Database,Trash2} from 'lucide-react';
-import {auth,authRequest,changed} from '../auth/provider';
+import {auth,authRequest,changed,supabase} from '../auth/provider';
 import {ActionButton} from '../public/Common';
 import {FormField,TextInput} from '../components/FormControls';
 import './account.css';
@@ -22,7 +22,9 @@ export function AccountPage({user}:{user:{name:string;email:string}}){
    {error&&<p className="account-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
    <section className="account-section"><div className="account-section-title"><UserRound size={18}/><div><h2>Profile</h2><p>{user.email}</p></div></div>
    <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{
-    await authRequest('/auth/me','PATCH',{name:f.get('name')});N('Profile updated');changed();
+    const {error}=await supabase.auth.updateUser({data:{name:String(f.get('name'))}});
+    if(error)throw Error(error.message);
+    N('Profile updated');changed();
    });}}>
     <FormField label="Name"><TextInput name="name" defaultValue={user.name} required/></FormField>
     <ActionButton type="submit" disabled={busy}>Save name</ActionButton>

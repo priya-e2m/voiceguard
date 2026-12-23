@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from typing import Sequence
 from sqlalchemy.orm import Session
+from fastapi import HTTPException
 
 from app.config import get_settings
 from app.models import BrandGuide, Review, Rule, Suggestion
@@ -179,8 +180,10 @@ def _create_review(
             warnings.extend(ai_warnings)
     except OperationCancelled:
         raise
+    except HTTPException:
+        raise
     except Exception as exc:
-        warnings.append(f"AI review unavailable: {exc}")
+        warnings.append("AI review unavailable")
 
     checkpoint()
     merged = merge_and_dedupe_suggestions(code_violations, ai_suggestions)

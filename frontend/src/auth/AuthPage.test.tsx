@@ -4,8 +4,10 @@ import {render,screen,cleanup,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {AuthPage} from './AuthPage';
-import {auth,authRequest} from './provider';
-vi.mock('./provider',()=>({auth:{login:vi.fn(),register:vi.fn()},authRequest:vi.fn()}));
+import {auth,supabase} from './provider';
+vi.mock('./provider',()=>({auth:{login:vi.fn(),register:vi.fn()},supabase:{auth:{
+ getSession:vi.fn(),resetPasswordForEmail:vi.fn(),updateUser:vi.fn()
+}}}));
 afterEach(()=>{cleanup();vi.clearAllMocks();sessionStorage.clear();});
 function page(path:string){return render(<MemoryRouter initialEntries={[path]}><AuthPage/></MemoryRouter>);}
 describe('authentication forms',()=>{
@@ -43,22 +45,26 @@ describe('authentication forms',()=>{
   expect(screen.getByRole('button',{name:'Send reset link'})).toBeTruthy();
  });
  it('requests a reset link without revealing account existence',async()=>{
-  vi.mocked(authRequest).mockResolvedValue({});
+  vi.mocked(supabase.auth.resetPasswordForEmail).mockResolvedValue({data:{},error:null});
   const user=userEvent.setup();page('/forgot-password');
   await user.type(screen.getByLabelText('Email'),'test@example.com');
   await user.click(screen.getByRole('button',{name:'Send reset link'}));
-  expect(authRequest).toHaveBeenCalledWith('/auth/forgot-password','POST',{email:'test@example.com'});
+  expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith('test@example.com',{redirectTo:location.origin+'/reset-password'});
   expect(screen.getByRole('status').textContent).toContain('If an account exists');
  });
- it('rejects missing reset tokens',()=>{
+ it('rejects missing recovery sessions',async()=>{
+  vi.mocked(supabase.auth.getSession).mockResolvedValue({data:{session:null},error:null});
   page('/reset-password');
-  expect(screen.getByRole('alert').textContent).toContain('invalid');
+  expect((await screen.findByRole('alert')).textContent).toContain('invalid');
  });
- it('submits matching new passwords with the token',async()=>{
-  const user=userEvent.setup();page('/reset-password?token=test-token');
+ it('submits matching new passwords with a recovery session',async()=>{
+  vi.mocked(supabase.auth.getSession).mockResolvedValue({data:{session:{}}} as never);
+  vi.mocked(supabase.auth.updateUser).mockResolvedValue({data:{user:null},error:null} as never);
+  const user=userEvent.setup();page('/reset-password');
+  await screen.findByLabelText('New password');
   await user.type(screen.getByLabelText('New password'),'long-password-123');
   await user.type(screen.getByLabelText('Confirm password'),'long-password-123');
   await user.click(screen.getByRole('button',{name:'Reset password'}));
-  expect(authRequest).toHaveBeenCalledWith('/auth/reset-password','POST',{token:'test-token',password:'long-password-123'});
+  expect(supabase.auth.updateUser).toHaveBeenCalledWith({password:'long-password-123'});
  });
 });

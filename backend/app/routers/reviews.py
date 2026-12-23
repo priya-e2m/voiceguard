@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Client, Review
 from app.schemas import ReviewCreate, ReviewFinalize, ReviewOut, SuggestionOut
-from app.services.cache import rate_limit_dependency
 from app.services.review_service import create_review
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
@@ -37,7 +36,6 @@ def _to_review_out(
     "",
     response_model=ReviewOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(rate_limit_dependency)],
 )
 def review_draft(payload: ReviewCreate, db: Session = Depends(get_db)) -> ReviewOut:
     client = db.query(Client).filter(Client.id == payload.client_id).first()
@@ -91,7 +89,7 @@ from app.models import BrandGuide, Rule
 from app.schemas import RewriteResponse, RewriteChange, RewriteVerification
 from app.services.hard_rules import check_hard_rules
 
-@router.post("/{review_id}/rewrite", response_model=RewriteResponse, dependencies=[Depends(rate_limit_dependency)])
+@router.post("/{review_id}/rewrite", response_model=RewriteResponse)
 def rewrite_review(review_id: str, payload: ReviewFinalize, db: Session = Depends(get_db)):
     review = db.query(Review).filter(Review.id == review_id).first()
     if not review:
@@ -104,6 +102,8 @@ def rewrite_review(review_id: str, payload: ReviewFinalize, db: Session = Depend
         raise HTTPException(503, "Gemini is not configured")
     rules = db.query(Rule).filter(Rule.client_id == review.client_id, Rule.guide_id == guide.id).all()
     try:
+        from app.rate_limit import gemini_guard
+        gemini_guard()
         client = genai.Client(api_key=settings.gemini_api_key)
         result = client.models.generate_content(model=settings.llm_model, contents=
             "Rewrite the draft to follow the brand guide. Return only the revised draft.\nGUIDE:\n"
@@ -118,6 +118,8 @@ def rewrite_review(review_id: str, payload: ReviewFinalize, db: Session = Depend
             verification=RewriteVerification(hard_violations=len(hard), ai_issues=len(issues),
                 attempts=1, status="partial" if hard or issues or warnings else "verified",
                 score=max(0, 100-12*(len(hard)+len(issues)))))
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(502, "Gemini rewrite unavailable") from exc
 

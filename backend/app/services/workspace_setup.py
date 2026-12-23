@@ -172,8 +172,8 @@ def run_setup(owner_id,state,task):
                     mark(index,finished_drafts=j+1,stage="Creating drafts")
             mark(index,status="completed",stage="Ready")
         except Exception as exc:
-            log.exception("Workspace setup failed for row %s",index)
-            mark(index,status="failed",error=type(exc).__name__+": "+str(exc)[:300])
+            log.warning("Workspace setup failed for row %s (%s)",index,type(exc).__name__)
+            mark(index,status="failed",error=type(exc).__name__)
         finally:
             with lock:
                 if key:

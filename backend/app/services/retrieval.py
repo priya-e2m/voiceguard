@@ -17,6 +17,11 @@ def retrieve_client_chunks(
 ) -> list[RetrievedChunk]:
     """Retrieve top-k guide chunks for a single client, filtering by client_id in SQL WHERE."""
     from app.config import get_settings
+    from app.auth.jwt import CurrentUser, get_owned_client
+    owner = db.info.get("owner_id")
+    if not owner:
+        raise ValueError("Owner context required for retrieval")
+    get_owned_client(client_id, CurrentUser(str(owner), "", "authenticated"), db)
     settings = get_settings()
     embedding_literal = "[" + ",".join(str(x) for x in query_embedding) + "]"
     stmt = text(
