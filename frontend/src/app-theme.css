@@ -74,6 +74,8 @@
 .app .client-context .demo:empty{display:none}
 .app .primary.upload:hover .vg-roll>span{transform:translateY(-30px)}
 .app .content:before{content:'';display:block;height:12px;margin-bottom:24px;background:repeating-linear-gradient(-45deg,transparent 0 3px,var(--subtle) 3px 4px)}
+.app .clients-page:before{display:none}
+.app .clients-page{padding-top:28px}
 @media(max-width:650px){.app .content:before{display:none}}
 .toast {background:var(--ink);color:var(--paper);border-radius:0;box-shadow:none;font:400 14px/1.5 var(--font)}
 .toast svg {color:var(--paper)}
