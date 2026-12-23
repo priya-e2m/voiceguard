@@ -2,13 +2,29 @@ name: CI
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "codex/**"]
   pull_request:
     branches: [main]
 
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: disposable_test
+          POSTGRES_DB: vg_security_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:disposable_test@localhost:5432/vg_security_test_ci
+      TEST_RATE_LIMIT_POSTGRES: "1"
     defaults:
       run:
         working-directory: backend
@@ -21,6 +37,18 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Initialize disposable Supabase auth schema
+        run: |
+          docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U postgres -d vg_security_test_ci <<'SQL'
+          CREATE ROLE authenticated;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid primary key);
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          GRANT USAGE ON SCHEMA auth TO authenticated;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+          SQL
+      - name: Run migrations
+        run: alembic upgrade head
       - name: Run pytest
         run: python -m pytest -v
 
@@ -33,9 +61,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Lint and build
         run: |
           npm run build
+          npm run test

@@ -70,6 +70,8 @@ class GeminiAIReviewerProvider(AIReviewerProvider):
             '{"suggestions": [{"sentence": "...", "rule_quote": "...", "issue_type": "...", '
             '"explanation": "...", "suggested_fix": "..."}]}'
         )
+        from app.rate_limit import gemini_guard
+        gemini_guard()
         response = self._client.models.generate_content(
             model=self.model,
             contents=user_prompt,
@@ -168,6 +170,8 @@ def run_ai_review(
                 break
             except (json.JSONDecodeError, ValidationError, TypeError, ValueError):
                 continue
+            except __import__("fastapi").HTTPException:
+                raise
             except Exception as exc:
                 code = getattr(exc, "code", None) or getattr(getattr(exc, "response", None), "status_code", None)
                 if code == 429 or isinstance(code, int) and 500 <= code <= 599:

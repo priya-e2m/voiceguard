@@ -37,6 +37,8 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
 
         vectors: list[list[float]] = []
         for text in texts:
+            from app.rate_limit import gemini_guard
+            gemini_guard()
             response = self._client.models.embed_content(
                 model=self.model,
                 contents=text,

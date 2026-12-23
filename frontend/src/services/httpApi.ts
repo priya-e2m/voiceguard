@@ -1,6 +1,7 @@
 import type { DataApi } from './api';
 import { diffText } from '../lib/diff';
 import {authorizedFetch} from '../auth/provider';
+import {limited} from './rateLimit';
 
 const base = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 export class HttpError extends Error {
@@ -13,6 +14,7 @@ async function request<T = any>(path: string, method = 'GET', body?: unknown): P
     body: body === undefined ? undefined : form ? body : JSON.stringify(body)
   });
   if (!response.ok) {
+    if(response.status===429)limited(Number(response.headers.get('Retry-After')));
     const detail = await response.text();
     throw new HttpError(detail || response.statusText, response.status);
   }

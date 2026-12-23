@@ -55,3 +55,6 @@ From the backend directory, run `python -m scripts.check_database` after install
 For Railway, run the same check in the backend environment, then run `alembic upgrade head` as a deployment migration after reviewing the target database and backing it up. The application requires pgvector. Set a persistent `AUTH_SECRET`, `COOKIE_SECURE=true`, your HTTPS `PUBLIC_APP_URL`, and matching `CORS_ORIGINS`. Configure external SMTP for recovery emails.
 
 Run `alembic upgrade head` against PostgreSQL with pgvector before starting the backend. Serve the frontend with SPA route fallback and configure its API URL and allowed CORS origin. Use HTTPS and secure cookies.
+# Supabase authentication
+
+For the current authentication, migration and Railway settings, see [Supabase authentication and deployment](docs/supabase-security.md).

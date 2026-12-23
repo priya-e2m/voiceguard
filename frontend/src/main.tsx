@@ -195,6 +195,15 @@ function App({user}:{user:User}) {
   const [focusId, setFocusId] = React.useState("");
   const [activeDraftId, setActiveDraftId] = React.useState<string | null>(null);
   const [rateLimitSec, setRateLimitSec] = React.useState(0);
+  React.useEffect(()=>{
+    const onLimit=(event:Event)=>{
+      const seconds=(event as CustomEvent<number>).detail;
+      setRateLimitSec(seconds);
+      setToast(`Too many requests, try again in ${seconds} seconds`);
+    };
+    window.addEventListener('vg-rate-limit',onLimit);
+    return()=>window.removeEventListener('vg-rate-limit',onLimit);
+  },[]);
   const [guideStep, setGuideStep] = React.useState<
     "idle" | "uploading" | "extracting" | "embedding" | "ready" | "failed"
   >("idle");

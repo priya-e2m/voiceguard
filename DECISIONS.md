@@ -51,3 +51,8 @@ Rules and chunks from one client can never appear in another client's review.
 ## 9. Live workspace data
 
 PostgreSQL is the sole workspace store. The frontend HTTP facade invalidates queries after mutations, broadcasts changes across tabs and polls a database revision for external changes. Client-scoped endpoints filter records by client ID. Workspace setup invokes the same ingestion and draft services as the API.
+# Supabase JWT verification and rate limiting
+
+FastAPI verifies access tokens locally against pinned signing algorithms. This keeps authorization independent of frontend state. RLS complements application ownership checks because a trusted backend database role can bypass policies. Return 404 for foreign clients to avoid exposing their existence.
+
+PostgreSQL counters coordinate limits across replicas without requiring Redis. The store fails open on errors while authentication remains enforced. One-second buckets and clock leeway introduce small timing tolerances. The Gemini cap is process-local and must be adjusted for replica count and provider quotas. Consider Redis for higher throughput or a shared provider quota guard.

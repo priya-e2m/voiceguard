@@ -2,7 +2,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel,Field
 from app.database import get_db
-from app.routers.auth import get_current_user
+from app.auth.jwt import get_current_user
 from app.models.entities import *
 from app.services.cache import invalidate_rules_cache
 router=APIRouter()

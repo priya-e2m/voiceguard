@@ -36,6 +36,10 @@ services:
       dockerfile: Dockerfile
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://bvg:bvg_password@db:5432/brand_voice_guardian}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_JWT_MODE: ${SUPABASE_JWT_MODE:-jwks}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:5173}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
@@ -72,6 +76,8 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+        VITE_SUPABASE_URL: ${SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     ports:
