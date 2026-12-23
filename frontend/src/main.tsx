@@ -689,10 +689,14 @@ function App({user}:{user:User}) {
             onNotify={notify}
           />
         ) : page === "clients" ? (
-          <section className="content clients-page">
+          <section className="content">
             <div className="title-row">
               <div>
+                <div className="eyebrow">YOUR WORKSPACE</div>
                 <h1>Clients</h1>
+                <p className="sub">
+                  Brand guides and voice standards, all in one place.
+                </p>
               </div>
               <button className="primary" onClick={() => setModal(true)}>
                 <Roll>
