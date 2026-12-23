@@ -117,7 +117,19 @@ export function DraftsTable({
             </thead>
             <tbody>
               {filtered.map((d) => {
-                const overLimit = Boolean(maxLength && d.char_count > maxLength);
+                const charCount = (d.current_text ?? d.content ?? '').length;
+                const versionNum = d.version_count ?? d.current_version ?? 1;
+                const overLimit = Boolean(maxLength && charCount > maxLength);
+                const score = d.score;
+                const notReviewed = score === null || score === undefined;
+                const scoreColor =
+                  notReviewed
+                    ? undefined
+                    : score >= 85
+                      ? { background: '#dcfce7', color: '#166534' }
+                      : score >= 60
+                        ? { background: '#fef3c7', color: '#92400e' }
+                        : { background: '#fee2e2', color: '#991b1b' };
                 return (
                   <tr key={d.id} className={d.status === 'archived' ? 'is-archived' : ''}>
                     <td>
@@ -133,17 +145,28 @@ export function DraftsTable({
                           : d.status.charAt(0).toUpperCase() + d.status.slice(1)}
                       </span>
                     </td>
-                    <td>v{d.current_version}</td>
+                    <td>v{versionNum}</td>
                     <td>
-                      {d.score === null ? (
-                        <span className="not-reviewed-pill">Not reviewed yet · —</span>
+                      {notReviewed ? (
+                        <span className="not-reviewed-pill">Not reviewed yet</span>
                       ) : (
-                        <b>{d.score}</b>
+                        <span
+                          className="score-chip"
+                          style={{
+                            ...scoreColor,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontWeight: 600,
+                            fontSize: 12,
+                          }}
+                        >
+                          {score}
+                        </span>
                       )}
                     </td>
                     <td>
                       <span className={overLimit ? 'limit-red' : ''}>
-                        {d.char_count}
+                        {charCount}
                         {maxLength ? `/${maxLength}` : ''} chars
                         {overLimit && <AlertTriangle size={12} style={{ marginLeft: 4, verticalAlign: 'middle' }} />}
                       </span>

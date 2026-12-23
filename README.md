@@ -1,86 +1,49 @@
-# Brand Voice Guardian
+# VoiceGuard
 
-An AI content reviewer that checks a writer's draft against **one specific client's** brand guide—combining deterministic Python hard-rule checks with client-isolated RAG + Gemini AI review.
+VoiceGuard reviews drafts against client brand guides. The FastAPI backend stores account-owned workspaces in PostgreSQL with pgvector. Redis caches review and rule results.
 
-## Quick Start (`docker compose up`)
+## Run locally
 
-1. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Start PostgreSQL (`pgvector`), FastAPI backend (runs Alembic migrations + seed automatically), and Vite frontend:
-   ```bash
-   docker compose up --build
-   ```
-3. Open:
-   - Frontend: `http://localhost:5173`
-   - Backend API docs: `http://localhost:8000/docs`
+1. Copy `.env.example` to `.env`. Set `GEMINI_API_KEY` and a long random `AUTH_SECRET`. Keep both server-side.
+2. Run `docker compose up --build`.
+3. Open http://localhost:5173 and register. API docs are at http://localhost:8000/docs.
 
-## Environment Variables
+New accounts start empty. Settings manages clients and their archives. Open the profile menu → Account to change your password or export and import workspace data. Demo setup for empty workspaces uses the ingestion and review pipeline and requires Gemini access.
 
-See [`.env.example`](.env.example) for all variables:
-- `DATABASE_URL` — PostgreSQL connection string (`postgresql+psycopg2://...`)
-- `GEMINI_API_KEY` — Google Gemini API key
-- `EMBEDDING_MODEL` — e.g. `text-embedding-004`
-- `EMBEDDING_DIMENSION` — `768`
-- `LLM_MODEL` — e.g. `gemini-2.0-flash`
-- `CORS_ORIGINS` — comma-separated allowed frontend origins
-- `VITE_API_URL` — backend URL for the frontend
+## Password recovery email
 
-## Demo Script (4 Steps)
+Local Docker runs Mailpit. Request a reset from the login page and open http://localhost:8025 to read the email and follow its link. Mailpit captures messages locally. It does not deliver them to external inboxes.
 
-1. **Select a Client**: Choose **GlowNest** (Skincare), **FinEdge** (Finance), or **RebelFit** (Fitness).
-2. **Paste a Draft**: Paste a sample draft from `seed/sample_drafts/drafts.json` (e.g., `"Glownest is here with a miracle serum! Buy now before it's gone! You will see instant overnight results, guaranteed."`) and click **Review Draft**.
-3. **Inspect Code vs. AI Issues**:
-   - `code` issues catch `"Glownest"` (casing) and `"miracle"` / `"guaranteed"` (banned words) with exact regex offsets.
-   - `ai` issues catch `"Buy now before it's gone!"` (aggressive sales language) and `"You will see instant overnight results, guaranteed."` (immediate-result promise), quoting GlowNest's guide verbatim.
-4. **Accept/Dismiss & Finalize**: Accept or dismiss each suggestion, then save the final draft.
+For real email delivery, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS=true`, and `PUBLIC_APP_URL` to your public HTTPS frontend URL. Keep SMTP credentials private and keep the Mailpit inbox inaccessible to the public. Reset links expire after 30 minutes and can be used once.
 
-## Client Workspaces & Draft Versioning
+## Authentication and storage
 
-Each client has an isolated workspace (`/clients/{id}/workspace`) with:
-- **Draft Management**: Create, search, filter, sort, and archive drafts (`/clients/{id}/drafts`).
-- **Append-Only Version History**: Every edit, accepted suggestion, rewrite, or restore is tracked in `draft_versions` with 60-second autosave collapsing for consecutive manual edits.
-- **Diff & Restore**: Compare any two versions with unified diffs (`/diff?from=1&to=3`) and restore prior versions as new append-only versions (`/versions/{v}/restore`).
-- **Activity Feed**: Paginated audit trail of draft creation, reviews, suggestion acceptances, restores, and archives (`/clients/{id}/activity`).
+The active Docker application uses HTTP authentication with Argon2 passwords, short-lived JWT access tokens, and an HttpOnly SameSite refresh cookie. Set `COOKIE_SECURE=true` behind HTTPS in production. Use a persistent, private `AUTH_SECRET` on every backend instance. Logging out revokes that session. Password changes revoke existing sessions.
 
-## Screenshots
+Client data is scoped to the account. Deletion cascades through PostgreSQL and clears associated Redis caches. In-flight ingestion and reviews are cancelled at processing checkpoints. An external provider request already in progress must return before deletion completes.
 
-> _Placeholder: Add UI screenshots here once the frontend UI is integrated._
+Existing pre-account clients are retained with no owner by the migration and are inaccessible to registered users. Assign them deliberately through an administrative database operation if they should belong to an account. Back up the database before assigning ownership.
 
-## Deployment (Railway + Vercel)
+A browser-only AuthProvider prototype is included for local accounts. It uses IndexedDB and PBKDF2 and is not a security boundary. A complete browser-only workspace data adapter is not implemented, so use the HTTP provider with this application.
 
-### Backend + PostgreSQL on Railway
-1. Create a Railway project and add a **PostgreSQL** service with the `pgvector` extension enabled (`pgvector/pgvector:pg16`).
-2. Add a service from `backend/` using `backend/Dockerfile`.
-3. Set environment variables (`DATABASE_URL`, `GEMINI_API_KEY`, `EMBEDDING_MODEL`, `LLM_MODEL`, `CORS_ORIGINS`).
-4. Set the start command to:
-   ```sh
-   alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-   ```
+## Configuration
 
-### Frontend on Vercel
-1. Import the repository in Vercel with **Root Directory** set to `frontend`.
-2. Set `VITE_API_URL` to your Railway backend URL.
-3. Deploy (`npm run build` outputs to `dist/`).
+The backend reads `DATABASE_URL`, `REDIS_URL`, `GEMINI_API_KEY`, `LLM_MODEL`, `LLM_MODEL_FALLBACK`, `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `AUTH_SECRET`, `COOKIE_SECURE`, and `CORS_ORIGINS`. `VITE_API_URL` sets the frontend API address. Check backend startup logs for Gemini model availability.
 
-## Git Workflow (PRs, Staging & Merging)
+## Verification
 
-This repository is organized with feature branches so you can practice raising Pull Requests and merging through `staging` into `main`:
+Run `npm --prefix frontend run build`, `npm --prefix frontend test`, and `docker compose exec -T backend python -m pytest -q`.
 
-- `main` — production-ready baseline
-- `staging` — integration/pre-release branch
-- Feature branches:
-  - `feature/project-setup`
-  - `feature/database-ingestion`
-  - `feature/hard-rule-engine`
-  - `feature/ai-reviewer`
-  - `feature/review-history`
-  - `feature/deployment-ci`
-  - `feature/verified-rewrite`
-  - `feature/client-workspaces`
+The PostgreSQL isolation tests run only when `DATABASE_URL` names a disposable database starting with `vg_auth_verify_`. Run Alembic migrations against that database first. These tests use deterministic embedding and review providers.
 
-To practice:
-1. Open a Pull Request on GitHub from a `feature/*` branch into `staging`.
-2. Review the diff, ensure CI passes, and merge into `staging`.
-3. Open a Pull Request from `staging` into `main` to release.
+## Deployment
+
+### Supabase and Railway
+
+Set `DATABASE_URL` in your ignored local `.env` or in Railway's backend Variables. Use the connection string from Supabase **Connect → Session pooler** if your network lacks IPv6. Percent-encode special characters in the password. Never commit the actual URL.
+
+From the backend directory, run `python -m scripts.check_database` after installing `requirements.txt`. With Docker, run `docker compose run --rm --no-deps backend python -m scripts.check_database`. The check uses a read-only transaction and does not print credentials or modify the schema.
+
+For Railway, run the same check in the backend environment, then run `alembic upgrade head` as a deployment migration after reviewing the target database and backing it up. The application requires pgvector. Set a persistent `AUTH_SECRET`, `COOKIE_SECURE=true`, your HTTPS `PUBLIC_APP_URL`, and matching `CORS_ORIGINS`. Configure external SMTP for recovery emails.
+
+Run `alembic upgrade head` against PostgreSQL with pgvector before starting the backend. Serve the frontend with SPA route fallback and configure its API URL and allowed CORS origin. Use HTTPS and secure cookies.

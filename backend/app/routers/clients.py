@@ -1,21 +1,76 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
+from rq import Queue
 from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.models import Client, Rule
-from app.schemas import ClientCreate, ClientOut, GuideUploadResponse, RuleOut
-from app.services.ingestion import ingest_brand_guide
+from app.database import SessionLocal, get_db
+from app.routers.auth import get_current_user
+from app.models import BrandGuide, Client, GuideChunk, IngestionJob, Rule
+from app.schemas import (
+    ClientCreate,
+    ClientDetailOut,
+    ClientOut,
+    GuideChunkOut,
+    GuideUploadResponse,
+    GuideVersionOut,
+    IngestionJobOut,
+    IngestionRetryRequest,
+    RetrievalMatchOut,
+    RetrievalTestRequest,
+    RuleOut,
+)
+from app.services.cache import get_redis_client, invalidate_rules_cache
+from app.services.embeddings import get_embedding_provider
+from app.services.ingestion import (
+    create_ingestion_job,
+    extract_text_from_upload,
+    run_ingestion_pipeline,
+)
+from app.services.retrieval import retrieve_client_chunks
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/clients", tags=["clients"])
+
+
+def run_guide_ingestion_job(guide_id: str, job_id: str | None = None, from_step: str | None = None) -> None:
+    """Background job to run the 7-step ingestion pipeline for a BrandGuide."""
+    db = SessionLocal()
+    try:
+        guide = db.query(BrandGuide).filter(BrandGuide.id == guide_id).first()
+        if not guide:
+            return
+        job = (
+            db.query(IngestionJob).filter(IngestionJob.id == job_id).first()
+            if job_id
+            else db.query(IngestionJob)
+            .filter(IngestionJob.guide_id == guide_id)
+            .order_by(IngestionJob.started_at.desc())
+            .first()
+        )
+        if not job:
+            job = create_ingestion_job(db, guide)
+            db.commit()
+        try:
+            from app.services.operations import operation, OperationCancelled
+            with operation(guide.client_id):
+                run_ingestion_pipeline(db, guide=guide, job=job, from_step=from_step)
+                invalidate_rules_cache(guide.client_id)
+        except OperationCancelled:
+            db.rollback()
+        except Exception as exc:
+            logger.exception("Guide ingestion failed for guide_id=%s: %s", guide_id, exc)
+    finally:
+        db.close()
 
 
 @router.get("", response_model=list[ClientOut])
 def list_clients(db: Session = Depends(get_db)) -> list[Client]:
-    return db.query(Client).order_by(Client.created_at.asc()).all()
+    return db.query(Client).filter(Client.archived.is_(False)).order_by(Client.created_at.asc()).all()
 
 
 @router.post("", response_model=ClientOut, status_code=status.HTTP_201_CREATED)
-def create_client(payload: ClientCreate, db: Session = Depends(get_db)) -> Client:
+def create_client(payload: ClientCreate, db: Session = Depends(get_db), user=Depends(get_current_user)) -> Client:
     existing = db.query(Client).filter(Client.name == payload.name).first()
     if existing:
         raise HTTPException(
@@ -23,6 +78,7 @@ def create_client(payload: ClientCreate, db: Session = Depends(get_db)) -> Clien
             detail=f"Client '{payload.name}' already exists.",
         )
     client = Client(
+        owner_id=user.id,
         name=payload.name,
         industry=payload.industry,
         brand_voice=payload.brand_voice,
@@ -33,9 +89,31 @@ def create_client(payload: ClientCreate, db: Session = Depends(get_db)) -> Clien
     return client
 
 
-@router.post("/{client_id}/guides", response_model=GuideUploadResponse, status_code=status.HTTP_201_CREATED)
+@router.get("/{client_id}", response_model=ClientDetailOut)
+def get_client(client_id: str, db: Session = Depends(get_db)) -> ClientDetailOut:
+    client = db.query(Client).filter(Client.id == client_id).first()
+    if not client:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
+    latest_guide = (
+        db.query(BrandGuide)
+        .filter(BrandGuide.client_id == client_id)
+        .order_by(BrandGuide.created_at.desc())
+        .first()
+    )
+    return ClientDetailOut(
+        id=client.id,
+        name=client.name,
+        industry=client.industry,
+        brand_voice=client.brand_voice,
+        created_at=client.created_at,
+        guide_status=latest_guide.status if latest_guide else None,
+    )
+
+
+@router.post("/{client_id}/guides", response_model=GuideUploadResponse, status_code=status.HTTP_202_ACCEPTED)
 async def upload_brand_guide(
     client_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ) -> GuideUploadResponse:
@@ -44,21 +122,37 @@ async def upload_brand_guide(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
 
     content = await file.read()
+    filename = file.filename or "guide.md"
     try:
-        guide, chunks_count, rules_count = ingest_brand_guide(
-            db=db,
-            client_id=client_id,
-            filename=file.filename or "guide.md",
-            content=content,
-        )
+        raw_text = extract_text_from_upload(filename, content)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if not raw_text:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded brand guide is empty.")
+
+    existing_count = db.query(BrandGuide).filter(BrandGuide.client_id == client_id).count()
+    guide = BrandGuide(
+        client_id=client_id,
+        filename=filename,
+        raw_text=raw_text,
+        version=existing_count + 1,
+        status="pending",
+        is_active=False,
+    )
+    db.add(guide)
+    db.flush()
+    job = create_ingestion_job(db, guide, file_size_bytes=len(content))
+    db.commit()
+    db.refresh(guide)
+
+    invalidate_rules_cache(client_id)
+
+    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id)
 
     return GuideUploadResponse(
         guide_id=guide.id,
         status=guide.status,
-        chunks_count=chunks_count,
-        rules_count=rules_count,
     )
 
 
@@ -67,4 +161,160 @@ def list_client_rules(client_id: str, db: Session = Depends(get_db)) -> list[Rul
     client = db.query(Client).filter(Client.id == client_id).first()
     if not client:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
-    return db.query(Rule).filter(Rule.client_id == client_id).all()
+    active=db.query(BrandGuide.id).filter(BrandGuide.client_id==client_id,
+        BrandGuide.is_active.is_(True)).order_by(BrandGuide.created_at.desc()).first()
+    return db.query(Rule).filter(Rule.client_id==client_id,Rule.guide_id==active[0]).all() if active else []
+
+
+@router.get("/{client_id}/guides", response_model=list[GuideVersionOut])
+def list_client_guides(client_id: str, db: Session = Depends(get_db)) -> list[BrandGuide]:
+    client = db.query(Client).filter(Client.id == client_id).first()
+    if not client:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
+    guides = (
+        db.query(BrandGuide)
+        .filter(BrandGuide.client_id == client_id)
+        .order_by(BrandGuide.version.desc())
+        .all()
+    )
+    return [GuideVersionOut.model_validate(g).model_copy(update={
+        "chunks_count":len(g.chunks),"rules_count":len(g.rules)}) for g in guides]
+
+
+@router.get("/{client_id}/guides/{guide_id}/ingestion", response_model=IngestionJobOut)
+def get_guide_ingestion_status(
+    client_id: str,
+    guide_id: str,
+    db: Session = Depends(get_db),
+) -> IngestionJob:
+    guide = (
+        db.query(BrandGuide)
+        .filter(BrandGuide.id == guide_id, BrandGuide.client_id == client_id)
+        .first()
+    )
+    if not guide:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Brand guide not found.")
+
+    job = (
+        db.query(IngestionJob)
+        .filter(IngestionJob.guide_id == guide_id, IngestionJob.client_id == client_id)
+        .order_by(IngestionJob.started_at.desc())
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ingestion job not found.")
+    return job
+
+
+@router.post("/{client_id}/guides/{guide_id}/ingestion/retry", response_model=IngestionJobOut)
+def retry_guide_ingestion(
+    client_id: str,
+    guide_id: str,
+    background_tasks: BackgroundTasks,
+    payload: IngestionRetryRequest | None = None,
+    db: Session = Depends(get_db),
+) -> IngestionJob:
+    guide = (
+        db.query(BrandGuide)
+        .filter(BrandGuide.id == guide_id, BrandGuide.client_id == client_id)
+        .first()
+    )
+    if not guide:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Brand guide not found.")
+
+    job = (
+        db.query(IngestionJob)
+        .filter(IngestionJob.guide_id == guide_id, IngestionJob.client_id == client_id)
+        .order_by(IngestionJob.started_at.desc())
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ingestion job not found.")
+
+    from app.config import get_settings
+    settings = get_settings()
+    mismatch = guide.embedding_model != settings.embedding_model or guide.embedding_dim != settings.embedding_dimension
+    from_step = "embedded" if mismatch else (payload.from_step if payload else None)
+    job.status = "processing"
+    job.error = None
+    db.commit()
+    db.refresh(job)
+
+    background_tasks.add_task(run_guide_ingestion_job, guide.id, job.id, from_step)
+
+    return job
+
+
+@router.get("/{client_id}/guides/{guide_id}/text")
+def get_guide_text(client_id: str, guide_id: str, db: Session = Depends(get_db)):
+    guide=db.query(BrandGuide).filter(BrandGuide.id==guide_id, BrandGuide.client_id==client_id).first()
+    if not guide:
+        raise HTTPException(status_code=404, detail="Brand guide not found.")
+    return {"filename":guide.filename,"text":guide.raw_text}
+
+@router.get("/{client_id}/guides/{guide_id}/chunks", response_model=list[GuideChunkOut])
+def list_guide_chunks(
+    client_id: str,
+    guide_id: str,
+    db: Session = Depends(get_db),
+) -> list[GuideChunk]:
+    guide = (
+        db.query(BrandGuide)
+        .filter(BrandGuide.id == guide_id, BrandGuide.client_id == client_id)
+        .first()
+    )
+    if not guide:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Brand guide not found.")
+    return (
+        db.query(GuideChunk)
+        .filter(GuideChunk.guide_id == guide_id, GuideChunk.client_id == client_id)
+        .order_by(GuideChunk.created_at.asc())
+        .all()
+    )
+
+
+@router.post("/{client_id}/retrieval-test", response_model=list[RetrievalMatchOut])
+def test_client_retrieval(
+    client_id: str,
+    payload: RetrievalTestRequest,
+    db: Session = Depends(get_db),
+) -> list[RetrievalMatchOut]:
+    client = db.query(Client).filter(Client.id == client_id).first()
+    if not client:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
+
+    provider = get_embedding_provider()
+    query_vector = provider.embed_texts([payload.query])[0]
+    retrieved = retrieve_client_chunks(
+        db,
+        client_id=client_id,
+        query_embedding=query_vector,
+        limit=payload.top_k,
+    )
+
+    chunk_ids = [r.id for r in retrieved]
+    chunks_by_id: dict[str, GuideChunk] = {}
+    if chunk_ids:
+        rows = (
+            db.query(GuideChunk)
+            .filter(GuideChunk.id.in_(chunk_ids), GuideChunk.client_id == client_id)
+            .all()
+        )
+        chunks_by_id = {c.id: c for c in rows}
+
+    matches: list[RetrievalMatchOut] = []
+    for idx, item in enumerate(retrieved):
+        chunk = chunks_by_id.get(item.id)
+        matches.append(
+            RetrievalMatchOut(
+                chunk_id=item.id,
+                guide_id=chunk.guide_id if chunk else "",
+                section=chunk.section if chunk else "General",
+                content=item.content,
+                similarity=round(max(0.0, 1.0 - idx * 0.05), 4),
+            )
+        )
+    return matches
+
+
+

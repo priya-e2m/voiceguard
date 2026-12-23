@@ -1,0 +1,7 @@
+{
+  "name": "voiceguard-workspace",
+  "private": true,
+  "scripts": {
+    "seed": "npm --prefix frontend run seed"
+  }
+}

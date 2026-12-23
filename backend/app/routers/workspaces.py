@@ -59,6 +59,18 @@ def _compute_score(suggestions: list[Suggestion]) -> int:
         penalty += 10 if s.source == "code" else 5
     return max(0, 100 - penalty)
 
+def _current_score(db: Session, draft: Draft) -> int | None:
+    review=db.query(Review).filter(Review.client_id==draft.client_id,Review.draft_id==draft.id).order_by(
+        Review.created_at.desc()).first()
+    if not review:
+        return None
+    return _compute_score([s for s in review.suggestions if s.status=="pending"])
+
+def _workspace_scores(db: Session, client_id: str) -> list[int]:
+    scores=[_current_score(db,d) for d in db.query(Draft).filter(
+        Draft.client_id==client_id,Draft.status!="archived").all()]
+    return [score for score in scores if score is not None]
+
 
 @router.get("/workspace", response_model=WorkspaceStatsOut)
 def get_workspace_stats(client_id: str, db: Session = Depends(get_db)) -> WorkspaceStatsOut:
@@ -66,11 +78,8 @@ def get_workspace_stats(client_id: str, db: Session = Depends(get_db)) -> Worksp
 
     drafts_count = db.query(func.count(Draft.id)).filter(Draft.client_id == client_id).scalar() or 0
     reviews_count = db.query(func.count(Review.id)).filter(Review.client_id == client_id).scalar() or 0
-    avg_score_raw = (
-        db.query(func.avg(Draft.latest_score))
-        .filter(Draft.client_id == client_id, Draft.latest_score.isnot(None))
-        .scalar()
-    )
+    scores=_workspace_scores(db,client_id)
+    avg_score_raw=sum(scores)/len(scores) if scores else None
     avg_score = round(float(avg_score_raw), 2) if avg_score_raw is not None else None
 
     last_activity = (
@@ -102,6 +111,20 @@ def get_workspace_stats(client_id: str, db: Session = Depends(get_db)) -> Worksp
         )
         for row in violated_rows
     ]
+    counts = dict(db.query(Draft.status, func.count(Draft.id)).filter(
+        Draft.client_id == client_id).group_by(Draft.status).all())
+    issues = db.query(Suggestion.issue_type, func.count(Suggestion.id)).join(
+        Review, Suggestion.review_id == Review.id).filter(
+        Review.client_id == client_id).group_by(Suggestion.issue_type).order_by(
+        func.count(Suggestion.id).desc()).all()
+    daily = db.query(func.date(Review.created_at), Suggestion.source, func.count(Suggestion.id)).select_from(
+        Review).outerjoin(Suggestion, Suggestion.review_id == Review.id).filter(
+        Review.client_id == client_id).group_by(func.date(Review.created_at), Suggestion.source).all()
+    # Calculate each review's score using the same penalties as the workspace reviewer.
+    review_rows = db.query(Review).filter(Review.client_id == client_id).all()
+    days = {}
+    for review in review_rows:
+        days.setdefault(str(review.created_at.date()), []).append(_compute_score(review.suggestions))
 
     return WorkspaceStatsOut(
         client_id=client_id,
@@ -110,6 +133,12 @@ def get_workspace_stats(client_id: str, db: Session = Depends(get_db)) -> Worksp
         avg_score=avg_score,
         last_activity=last_activity,
         most_violated_rules=most_violated_rules,
+        active_drafts=sum(v for k,v in counts.items() if k != "archived"),
+        in_review_drafts=counts.get("in_review",0),
+        finalized_drafts=counts.get("finalized",0),
+        archived_drafts=counts.get("archived",0),
+        score_trend=[{"date":day,"score":round(sum(values)/len(values))} for day,values in sorted(days.items())],
+        top_issue_types=[{"issue_type":name,"count":count} for name,count in issues],
     )
 
 
@@ -140,7 +169,15 @@ def list_drafts(
 
     offset = (page - 1) * PAGE_SIZE
     rows = query.offset(offset).limit(PAGE_SIZE).all()
-    return [DraftOut.model_validate(d) for d in rows]
+    result=[]
+    for d in rows:
+        versions=db.query(func.count(DraftVersion.id)).filter(DraftVersion.draft_id==d.id).scalar()
+        review_count,last_review=db.query(func.count(Review.id),func.max(Review.created_at)).filter(
+            Review.draft_id==d.id,Review.client_id==client_id).one()
+        result.append(DraftOut.model_validate(d).model_copy(update={
+            "version_count":versions,"review_count":review_count,"last_reviewed_at":last_review,
+            "latest_score":_current_score(db,d)}))
+    return result
 
 
 @router.post("/drafts", response_model=DraftDetailOut, status_code=status.HTTP_201_CREATED)
@@ -190,7 +227,7 @@ def get_draft(
     db: Session = Depends(get_db),
 ) -> DraftDetailOut:
     draft = _get_draft_or_404(db, client_id, draft_id)
-    return DraftDetailOut.model_validate(draft)
+    return DraftDetailOut.model_validate(draft).model_copy(update={"latest_score":_current_score(db,draft)})
 
 
 @router.patch("/drafts/{draft_id}", response_model=DraftDetailOut)
@@ -199,6 +236,7 @@ def update_draft(
     draft_id: str,
     payload: DraftUpdate,
     db: Session = Depends(get_db),
+    collapse_autosave: bool = True,
 ) -> DraftDetailOut:
     draft = _get_draft_or_404(db, client_id, draft_id)
     now = datetime.now(timezone.utc)
@@ -230,7 +268,7 @@ def update_draft(
 
         collapsed = False
         if (
-            payload.change_type == "manual_edit"
+            collapse_autosave and payload.change_type == "manual_edit"
             and latest_version is not None
             and latest_version.change_type == "manual_edit"
         ):
@@ -269,7 +307,7 @@ def update_draft(
     draft.updated_at = now
     db.commit()
     db.refresh(draft)
-    return DraftDetailOut.model_validate(draft)
+    return DraftDetailOut.model_validate(draft).model_copy(update={"latest_score":_current_score(db,draft)})
 
 
 @router.post("/drafts/{draft_id}/review", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
@@ -279,10 +317,10 @@ def review_workspace_draft(
     db: Session = Depends(get_db),
 ) -> ReviewOut:
     draft = _get_draft_or_404(db, client_id, draft_id)
-    review, warnings = create_review(db=db, client_id=client_id, draft=draft.current_text)
+    review, warnings, cached = create_review(db=db, client_id=client_id, draft=draft.current_text)
+    review.draft_id = draft.id
 
     score = _compute_score(review.suggestions)
-    draft.latest_score = score
     if draft.status == "draft":
         draft.status = "in_review"
     draft.updated_at = datetime.now(timezone.utc)
@@ -294,8 +332,6 @@ def review_workspace_draft(
             event_type="review_run",
             event_metadata={
                 "review_id": review.id,
-                "score": score,
-                "suggestions_count": len(review.suggestions),
             },
         )
     )
@@ -304,6 +340,7 @@ def review_workspace_draft(
 
     return ReviewOut(
         id=review.id,
+        draft_id=review.draft_id,
         client_id=review.client_id,
         original_draft=review.original_draft,
         final_draft=review.final_draft,
@@ -404,7 +441,7 @@ def restore_draft_version(
     )
     db.commit()
     db.refresh(draft)
-    return DraftDetailOut.model_validate(draft)
+    return DraftDetailOut.model_validate(draft).model_copy(update={"latest_score":_current_score(db,draft)})
 
 
 @router.get("/drafts/{draft_id}/diff", response_model=DiffOut)
@@ -502,3 +539,5 @@ def archive_draft(
     db.commit()
     db.refresh(draft)
     return DraftOut.model_validate(draft)
+
+

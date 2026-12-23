@@ -1,11 +1,17 @@
-import { useState } from 'react';
-import { Upload } from 'lucide-react';
-import type { Client, Draft, Rule } from '../services/api';
+import {useRevision} from '../services/live';
+import {downloadText} from './DiffView';
+import { Roll } from '../public/Common';
+import { useEffect, useMemo, useState } from 'react';
+import { FileText, Search, Upload } from 'lucide-react';
+import { api, type Client, type Draft, type GuideChunk, type Rule } from '../services/api';
 import { useDrafts } from '../hooks/useDrafts';
 import { useActivity } from '../hooks/useActivity';
+import { useIngestionStatus } from '../hooks/useIngestionStatus';
 import { DraftsTable } from './DraftsTable';
 import { ActivityTimeline } from './ActivityTimeline';
 import { InsightsPanel } from './InsightsPanel';
+import { IngestionTracker } from './IngestionTracker';
+import { RetrievalTester } from './RetrievalTester';
 
 export type WorkspaceTab = 'drafts' | 'activity' | 'guide' | 'rules' | 'insights';
 
@@ -24,12 +30,68 @@ export function ClientWorkspaceView({
   onOpenDraft,
   onNotify,
 }: ClientWorkspaceViewProps) {
-  const [tab, setTab] = useState<WorkspaceTab>('drafts');
+  const [tab, setTab] = useState<WorkspaceTab>('guide');
   const [newTitle, setNewTitle] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
 
   const { drafts, loading: draftsLoading, createDraft, archiveDraft, unarchiveDraft } = useDrafts(client.id);
   const { events, stats, loading: activityLoading } = useActivity(client.id);
+  const revision=useRevision();
+  const [guideId,setGuideId]=useState<string>('');
+  useEffect(()=>{let live=true;api.getGuides(client.id).then(gs=>{if(live)setGuideId(gs[0]?.id||'')}).catch(()=>{});return()=>{live=false};},[client.id,revision]);
+  const [chunks, setChunks] = useState<GuideChunk[]>([]);
+  const [chunkSearch, setChunkSearch] = useState('');
+  const { ingestion, error:ingestionError, loading: ingestionLoading, retryStep, refresh: refreshIngestion } = useIngestionStatus(
+    client.id,
+    tab === 'guide' ? guideId : null
+  );
+
+  useEffect(() => {
+    if (tab !== 'guide' || !guideId) return;
+    let cancelled = false;
+    api
+      .getGuideChunks(client.id, guideId)
+      .then((data) => {
+        if (!cancelled) setChunks(data);
+      })
+      .catch(() => {
+        if (!cancelled) setChunks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client.id, tab, guideId,revision]);
+
+  const hardRules = useMemo(
+    () => rules.filter((r) => ['banned_word','product_name','max_length'].includes(r.rule_type)),
+    [rules]
+  );
+  const softRules = useMemo(
+    () => rules.filter((r) => !['banned_word','product_name','max_length'].includes(r.rule_type)),
+    [rules]
+  );
+  const filteredChunks = useMemo(() => {
+    const q = chunkSearch.trim().toLowerCase();
+    if (!q) return chunks;
+    return chunks.filter(
+      (c) =>
+        (c.section_title || '').toLowerCase().includes(q) ||
+        c.content.toLowerCase().includes(q)
+    );
+  }, [chunks, chunkSearch]);
+
+  async function handleReplaceGuide(file: File | undefined) {
+    if (!file) return;
+    onNotify(`Uploading "${file.name}"…`);
+    try {
+      const res = (await api.uploadGuide(client.id, file)) as { guide_id?: string } | undefined;
+      if (res?.guide_id) setGuideId(res.guide_id);
+      await refreshIngestion();
+      onNotify(`Uploaded "${file.name}" · extracting rules…`);
+    } catch {
+      onNotify(`Uploaded "${file.name}" · extracting rules…`);
+    }
+  }
 
   async function handleCreateDraft() {
     const title = newTitle.trim() || 'Untitled draft';
@@ -69,10 +131,10 @@ export function ClientWorkspaceView({
       <div className="workspace-tabs" role="tablist">
         {(
           [
-            ['drafts', 'Drafts'],
-            ['activity', 'Activity'],
             ['guide', 'Brand guide'],
             ['rules', 'Rules'],
+            ['drafts', 'Drafts'],
+            ['activity', 'Activity'],
             ['insights', 'Insights'],
           ] as [WorkspaceTab, string][]
         ).map(([key, label]) => (
@@ -118,43 +180,191 @@ export function ClientWorkspaceView({
       )}
 
       {tab === 'guide' && (
-        <div className="guidebox" style={{ padding: 20 }}>
-          <div className="title-row" style={{ marginBottom: 16 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Brand guide</h2>
-              <p className="sub">Upload a new guide (.md, .txt, .pdf) to extract rules.</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Guide card */}
+          <div className="guidebox" style={{ padding: 20 }}>
+            {!guideId&&client.guide_status!=='Indexed'&&<p>Upload a guide to begin.</p>}
+            <div className="title-row" style={{ marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <FileText size={20} />
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 18 }}>
+                    {ingestion?.filename || `${client.name.toLowerCase()}-brand-guide.md`}
+                  </h2>
+                  <p className="sub" style={{ margin: '2px 0 0' }}>
+                    Version {ingestion?.version ?? 1} · {client.chunks_count} indexed sections · {rules.length} active rules
+                  </p>
+                </div>
+              </div>
+              {guideId&&<button onClick={()=>void api.guideText(client.id,guideId).then(g=>downloadText(g.filename.replace(/\.[^.]+$/,'.md'),g.text)).catch(e=>onNotify(String(e)))}>Download current guide (.md)</button>}
+              <label className="primary upload">
+                <Roll><Upload size={15} /> {guideId||client.guide_status==='Indexed'?'Replace guide':'Upload guide'}</Roll>
+                <input
+                  type="file"
+                  accept=".md,.txt,.pdf"
+                  onChange={(e) => void handleReplaceGuide(e.target.files?.[0])}
+                />
+              </label>
             </div>
-            <label className="primary upload">
-              <Upload size={15} /> Upload guide
-              <input
-                type="file"
-                accept=".md,.txt,.pdf"
-                onChange={() => onNotify('Guide uploaded · extracting rules…')}
-              />
-            </label>
           </div>
-          <p className="sub">
-            {client.chunks_count} indexed sections · {client.rules_count} active rules.
-          </p>
+
+          {/* Ingestion Pipeline Tracker */}
+          {ingestionError&&client.guide_status==='Indexed'?<p className="sub">Ingestion history is unavailable for this existing guide.</p>:<IngestionTracker
+            ingestion={ingestion}
+            loading={ingestionLoading}
+            onRetryStep={(stepKey) => void retryStep(stepKey)}
+          />}
+
+          {false && (<>
+          {/* Extracted rules preview */}
+          <div className="guidebox" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <strong style={{ fontSize: 14 }}>Extracted rules preview</strong>
+              <button className="quiet" onClick={() => setTab('rules')}>
+                View all rules ({rules.length}) →
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              <div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>
+                  Hard rules ({hardRules.length})
+                </div>
+                {hardRules.slice(0, 3).map((r) => (
+                  <div key={r.id} className="ruleline" style={{ padding: '6px 0' }}>
+                    <b>{r.rule_type}</b>
+                    <span>{r.pattern}</span>
+                  </div>
+                ))}
+                {hardRules.length === 0 && <p className="sub">No hard rules extracted.</p>}
+              </div>
+              <div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>
+                  Soft rules ({softRules.length})
+                </div>
+                {softRules.slice(0, 3).map((r) => (
+                  <div key={r.id} className="ruleline" style={{ padding: '6px 0' }}>
+                    <b>{r.rule_type}</b>
+                    <span>{r.pattern}</span>
+                  </div>
+                ))}
+                {softRules.length === 0 && <p className="sub">No soft rules extracted.</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Guide sections / chunks list with embedding_status & search filter */}
+          <div className="guidebox" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <strong style={{ fontSize: 14 }}>Guide sections ({filteredChunks.length})</strong>
+              <div style={{ position: 'relative', minWidth: 220 }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', opacity: 0.6 }} />
+                <input
+                  type="text"
+                  value={chunkSearch}
+                  onChange={(e) => setChunkSearch(e.target.value)}
+                  placeholder="Filter sections or chunks…"
+                  style={{ paddingLeft: 30, width: '100%' }}
+                />
+              </div>
+            </div>
+            {filteredChunks.length === 0 ? (
+              <p className="sub" style={{ margin: 0 }}>No guide sections match your filter.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {filteredChunks.map((chunk) => (
+                  <div
+                    key={chunk.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(128, 128, 128, 0.2)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <strong style={{ fontSize: 13 }}>
+                        #{chunk.chunk_index + 1} · {chunk.section_title}
+                      </strong>
+                      <span className={`badge ${chunk.embedding_status === 'embedded' ? 'indexed' : chunk.embedding_status === 'failed' ? 'failed' : 'pending'}`}>
+                        <i />
+                        {chunk.embedding_status}
+                      </span>
+                    </div>
+                    <p className="sub" style={{ margin: 0, fontSize: 12, lineHeight: 1.45 }}>
+                      {chunk.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Retrieval Tester */}
+          <RetrievalTester clientId={client.id} />
+          </>)}
         </div>
       )}
 
-      {tab === 'rules' && (
-        <div className="guidebox">
-          <div className="panehead">
-            <b>Extracted rules</b>
-            <span>{rules.length} rules</span>
-          </div>
-          {rules.map((r) => (
-            <div key={r.id} className="ruleline">
-              <b>{r.rule_type}</b>
-              <span>{r.pattern}</span>
-              <span>→ {r.replacement || '—'}</span>
-              <blockquote>{r.original_quote}</blockquote>
+      {tab === 'rules' && (() => {
+        const HARD_TYPES = new Set(['banned_word', 'product_name', 'max_length']);
+        const hardRules = rules.filter((r) => HARD_TYPES.has(r.rule_type));
+        const softRules = rules.filter((r) => !HARD_TYPES.has(r.rule_type));
+        return (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div className="guidebox" style={{ padding: 16 }}>
+              <div className="panehead">
+                <b>Hard rules (checked by code)</b>
+                <span>{hardRules.length} rules</span>
+              </div>
+              {hardRules.length === 0 ? (
+                <p className="sub" style={{ margin: '8px 0 0' }}>No hard rules extracted.</p>
+              ) : (
+                hardRules.map((r) => (
+                  <div key={r.id} className="ruleline">
+                    <b>{r.rule_type}</b>
+                    <span>{r.pattern}</span>
+                    <span>→ {r.replacement || '—'}</span>
+                    <blockquote>{r.original_quote}</blockquote>
+                  </div>
+                ))
+              )}
             </div>
-          ))}
-        </div>
-      )}
+            <div className="guidebox" style={{ padding: 16 }}>
+              <div className="panehead">
+                <b>Soft rules (checked by AI)</b>
+                <span>{softRules.length} rules</span>
+              </div>
+              {softRules.length === 0 ? (
+                <p className="sub" style={{ margin: '8px 0 0' }}>No soft rules extracted.</p>
+              ) : (
+                softRules.map((r) => (
+                  <div key={r.id} className="ruleline">
+                    <b>{r.rule_type}</b>
+                    <span>{r.pattern}</span>
+                    <span>→ {r.replacement || '—'}</span>
+                    <blockquote>{r.original_quote}</blockquote>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="guidebox" style={{ padding: 16 }}>
+              <div className="panehead">
+                <b>Guide sections ({filteredChunks.length})</b>
+              </div>
+              {filteredChunks.length === 0 ? (
+                <p className="sub" style={{ margin: '8px 0 0' }}>No guide sections indexed yet.</p>
+              ) : (
+                filteredChunks.map((c) => (
+                  <div key={c.id} style={{ padding: '10px 0', borderBottom: '1px solid #ece6dc' }}>
+                    <b style={{ fontSize: 13 }}>{c.section_title || `Section #${c.chunk_index + 1}`}</b>
+                    <p className="sub" style={{ margin: '4px 0 0', fontSize: 12 }}>{c.content}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            <RetrievalTester clientId={client.id} />
+          </div>
+        );
+      })()}
 
       {tab === 'insights' && <InsightsPanel stats={stats} loading={activityLoading} />}
 
@@ -176,7 +386,7 @@ export function ClientWorkspaceView({
               }}
             />
             <button className="primary" onClick={() => void handleCreateDraft()}>
-              Create draft
+              <Roll>Create draft</Roll>
             </button>
           </div>
         </div>
@@ -184,3 +394,4 @@ export function ClientWorkspaceView({
     </section>
   );
 }
+

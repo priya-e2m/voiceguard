@@ -1,8 +1,10 @@
+import {useRevision} from '../services/live';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type DraftVersion } from '../services/api';
 import type { DiffPart } from '../lib/diff';
 
 export function useDraftVersions(clientId: string, draftId: string) {
+  const revision=useRevision();
   const [versions, setVersions] = useState<DraftVersion[]>([]);
   const [loading, setLoading] = useState(false);
   const [diff, setDiff] = useState<DiffPart[] | null>(null);
@@ -20,7 +22,7 @@ export function useDraftVersions(clientId: string, draftId: string) {
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload,revision]);
 
   const compareVersions = useCallback(
     async (fromVersion: number, toVersion: number) => {

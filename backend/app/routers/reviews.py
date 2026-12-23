@@ -7,13 +7,19 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Client, Review
 from app.schemas import ReviewCreate, ReviewFinalize, ReviewOut, SuggestionOut
+from app.services.cache import rate_limit_dependency
 from app.services.review_service import create_review
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
 
-def _to_review_out(review: Review, warnings: list[str] | None = None) -> ReviewOut:
+def _to_review_out(
+    review: Review,
+    warnings: list[str] | None = None,
+    cached: bool = False,
+) -> ReviewOut:
     return ReviewOut(
+        draft_id=review.draft_id,
         id=review.id,
         client_id=review.client_id,
         original_draft=review.original_draft,
@@ -21,19 +27,25 @@ def _to_review_out(review: Review, warnings: list[str] | None = None) -> ReviewO
         status=review.status,
         created_at=review.created_at,
         finalized_at=review.finalized_at,
-        warnings=warnings or [],
+        warnings=warnings if warnings is not None else (review.warnings or []),
         suggestions=[SuggestionOut.model_validate(s) for s in review.suggestions],
+        cached=cached,
     )
 
 
-@router.post("", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ReviewOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency)],
+)
 def review_draft(payload: ReviewCreate, db: Session = Depends(get_db)) -> ReviewOut:
     client = db.query(Client).filter(Client.id == payload.client_id).first()
     if not client:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found.")
 
-    review, warnings = create_review(db=db, client_id=payload.client_id, draft=payload.draft)
-    return _to_review_out(review, warnings=warnings)
+    review, warnings, cached = create_review(db=db, client_id=payload.client_id, draft=payload.draft)
+    return _to_review_out(review, warnings=warnings, cached=cached)
 
 
 @router.get("", response_model=list[ReviewOut])
@@ -72,3 +84,40 @@ def finalize_review(
     db.commit()
     db.refresh(review)
     return _to_review_out(review)
+from fastapi import Depends, HTTPException
+from google import genai
+from app.config import get_settings
+from app.models import BrandGuide, Rule
+from app.schemas import RewriteResponse, RewriteChange, RewriteVerification
+from app.services.hard_rules import check_hard_rules
+
+@router.post("/{review_id}/rewrite", response_model=RewriteResponse, dependencies=[Depends(rate_limit_dependency)])
+def rewrite_review(review_id: str, payload: ReviewFinalize, db: Session = Depends(get_db)):
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(404, "Review not found")
+    guide = db.query(BrandGuide).filter(BrandGuide.client_id == review.client_id, BrandGuide.is_active == True).first()
+    if not guide:
+        raise HTTPException(409, "No active guide")
+    settings = get_settings()
+    if not settings.gemini_api_key:
+        raise HTTPException(503, "Gemini is not configured")
+    rules = db.query(Rule).filter(Rule.client_id == review.client_id, Rule.guide_id == guide.id).all()
+    try:
+        client = genai.Client(api_key=settings.gemini_api_key)
+        result = client.models.generate_content(model=settings.llm_model, contents=
+            "Rewrite the draft to follow the brand guide. Return only the revised draft.\nGUIDE:\n"
+            + guide.raw_text + "\nDRAFT:\n" + payload.final_draft)
+        rewritten = (result.text or "").strip()
+        if not rewritten:
+            raise ValueError("Empty rewrite")
+        hard = check_hard_rules(rewritten, rules)
+        from app.services.ai_reviewer import run_ai_review
+        issues, warnings = run_ai_review(rewritten, [guide.raw_text], guide.raw_text)
+        return RewriteResponse(rewritten_text=rewritten, changes=[],
+            verification=RewriteVerification(hard_violations=len(hard), ai_issues=len(issues),
+                attempts=1, status="partial" if hard or issues or warnings else "verified",
+                score=max(0, 100-12*(len(hard)+len(issues)))))
+    except Exception as exc:
+        raise HTTPException(502, "Gemini rewrite unavailable") from exc
+

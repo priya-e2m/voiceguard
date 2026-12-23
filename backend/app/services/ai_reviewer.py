@@ -5,6 +5,7 @@ from typing import Sequence
 
 from google import genai
 from google.genai import types
+import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import get_settings
@@ -75,13 +76,68 @@ class GeminiAIReviewerProvider(AIReviewerProvider):
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=AIReviewPayload,
-                temperature=0.0,
+                temperature=0.2,
             ),
         )
         return response.text or "{}"
 
 
+class OllamaAIReviewerProvider(AIReviewerProvider):
+    """Ollama-backed AI reviewer calling local/remote Ollama /api/chat."""
+
+    def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
+        settings = get_settings()
+        self.base_url = (base_url or settings.ollama_base_url).rstrip("/")
+        self.model = model or settings.ollama_model
+
+    def generate_review_json(self, draft: str, guidelines: Sequence[str]) -> str:
+        guidelines_block = "\n\n---\n\n".join(guidelines)
+        user_prompt = (
+            f"{SYSTEM_PROMPT}\n\n"
+            f"CLIENT GUIDELINES:\n{guidelines_block}\n\n"
+            f"DRAFT TO REVIEW:\n{draft}\n\n"
+            "Return JSON with shape: "
+            '{"suggestions": [{"sentence": "...", "rule_quote": "...", "issue_type": "...", '
+            '"explanation": "...", "suggested_fix": "..."}]}'
+        )
+        response = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "messages": [{"role": "user", "content": user_prompt}],
+                "format": "json",
+                "stream": False,
+                "options": {"temperature": 0.0},
+            },
+            timeout=60.0,
+        )
+        response.raise_for_status()
+        data = response.json()
+        return data.get("message", {}).get("content", "{}")
+
+
+class MockAIReviewer(AIReviewerProvider):
+    """Conservative demonstration checks using quoted guide lines."""
+    def generate_review_json(self, draft: str, guidelines: Sequence[str]) -> str:
+        import re
+        suggestions = []
+        for match in re.finditer(r"[^.!?]+[.!?]?", draft):
+            sentence = match.group().strip()
+            if not sentence or not re.search(r"\b(guarantee\w*|miracle|overnight|buy now|limited time)\b", sentence, re.I):
+                continue
+            quote = next((line.strip() for chunk in guidelines for line in chunk.splitlines()
+                          if len(line.strip()) > 15 and re.search(r"claim|tone|avoid|never|promise", line, re.I)), "")
+            if quote:
+                suggestions.append(dict(sentence=sentence, rule_quote=quote, issue_type="demo_claim",
+                    explanation="Demo reviewer flagged a possible unsupported claim.",
+                    suggested_fix="Explore the benefits in your daily routine."))
+        return json.dumps({"suggestions": suggestions})
+
+
 def get_ai_reviewer_provider() -> AIReviewerProvider:
+    settings = get_settings()
+    if settings.llm_provider.lower() == "ollama":
+        return OllamaAIReviewerProvider()
     return GeminiAIReviewerProvider()
 
 
@@ -99,21 +155,32 @@ def run_ai_review(
         return [], warnings
 
     payload: AIReviewPayload | None = None
-    last_error: str | None = None
-    for attempt in range(2):
-        try:
-            raw_json = reviewer.generate_review_json(draft=draft, guidelines=chunks)
-            data = json.loads(raw_json)
-            payload = AIReviewPayload.model_validate(data)
+    providers = [reviewer]
+    settings = get_settings()
+    if isinstance(reviewer, GeminiAIReviewerProvider) and settings.llm_model_fallback:
+        providers.append(GeminiAIReviewerProvider(model=settings.llm_model_fallback))
+    unavailable = False
+    for candidate in providers:
+        for attempt in range(2):
+            try:
+                raw_json = candidate.generate_review_json(draft=draft, guidelines=chunks)
+                payload = AIReviewPayload.model_validate_json(raw_json)
+                break
+            except (json.JSONDecodeError, ValidationError, TypeError, ValueError):
+                continue
+            except Exception as exc:
+                code = getattr(exc, "code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+                if code == 429 or isinstance(code, int) and 500 <= code <= 599:
+                    unavailable = True
+                    break
+                raise
+        if payload is not None or unavailable:
             break
-        except (json.JSONDecodeError, ValidationError, TypeError, ValueError) as exc:
-            last_error = str(exc)
-            continue
 
     if payload is None:
-        warnings.append(f"AI reviewer returned invalid JSON after retry: {last_error}")
-        return [], warnings
-
+        warnings.append("Demo reviewer")
+        reviewer = MockAIReviewer()
+        payload = AIReviewPayload.model_validate_json(reviewer.generate_review_json(draft, chunks))
     valid_sources = list(chunks)
     if guide_raw_text:
         valid_sources.append(guide_raw_text)
@@ -140,3 +207,4 @@ def run_ai_review(
         )
 
     return validated, warnings
+

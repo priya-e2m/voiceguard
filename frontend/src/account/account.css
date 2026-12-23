@@ -1,0 +1,23 @@
+.account-page {display:grid;gap:0}
+.account-heading {padding-bottom:30px;border-bottom:1px solid var(--edge)}
+.account-heading h1 {font:400 var(--heading)/1.1 var(--font);letter-spacing:-.04em;margin:8px 0}
+.account-heading p,.account-section-title p {color:var(--muted)}
+.account-section {display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1.5fr);gap:24px;padding:26px 0;border-bottom:1px solid var(--edge);align-items:start}
+.account-section-title {display:flex;gap:12px;align-items:flex-start}
+.account-section-title>svg {color:var(--muted);margin-top:3px;flex-shrink:0}
+.account-section-title h2 {font:500 20px/1.3 var(--font)}
+.account-section-title p {font-size:14px;margin-top:5px;overflow-wrap:anywhere}
+.account-section form {justify-items:start}
+.account-section form label {width:100%}
+.account-section .account-actions {align-self:start}
+.account-upload {position:relative;overflow:hidden;display:inline-block;border:1px solid var(--edge);padding:10px 16px;cursor:pointer;background:var(--surface)}
+.account-upload input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.account-upload:focus-within {outline:2px solid var(--ink);outline-offset:2px}
+.account-page h1,.account-page h2,.account-page p {margin:0}
+.account-page form {display:grid;gap:16px;width:min(100%,420px)}
+.account-page .form-input {width:100%;min-height:46px;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:0;font:inherit}
+.account-page .vg-button {display:flex}
+.account-actions {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.account-page button:not(.vg-button) {border:1px solid var(--edge);background:var(--surface);color:var(--ink);padding:10px 16px;cursor:pointer}
+.account-page .account-error {color:var(--error)}
+@media(max-width:750px){.account-section{grid-template-columns:1fr;gap:16px}}

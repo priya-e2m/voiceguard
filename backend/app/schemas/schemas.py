@@ -19,11 +19,15 @@ class ClientOut(BaseModel):
     created_at: datetime
 
 
+class ClientDetailOut(ClientOut):
+    guide_status: Optional[str] = None
+
+
 class GuideUploadResponse(BaseModel):
     guide_id: str
     status: str
-    chunks_count: int
-    rules_count: int
+    chunks_count: int = 0
+    rules_count: int = 0
 
 
 class RuleOut(BaseModel):
@@ -62,6 +66,7 @@ class ReviewCreate(BaseModel):
 
 
 class ReviewOut(BaseModel):
+    draft_id: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
     id: str
@@ -73,6 +78,7 @@ class ReviewOut(BaseModel):
     finalized_at: Optional[datetime] = None
     warnings: list[str] = Field(default_factory=list)
     suggestions: list[SuggestionOut] = Field(default_factory=list)
+    cached: bool = False
 
 
 class SuggestionStatusUpdate(BaseModel):
@@ -145,6 +151,9 @@ class DraftOut(BaseModel):
     latest_score: Optional[int] = None
     created_at: datetime
     updated_at: datetime
+    version_count: int = 1
+    review_count: int = 0
+    last_reviewed_at: Optional[datetime] = None
 
 
 class DraftDetailOut(DraftOut):
@@ -185,3 +194,94 @@ class WorkspaceStatsOut(BaseModel):
     avg_score: Optional[float] = None
     last_activity: Optional[datetime] = None
     most_violated_rules: list[ViolatedRuleStat] = Field(default_factory=list)
+    active_drafts: int = 0
+    in_review_drafts: int = 0
+    finalized_drafts: int = 0
+    archived_drafts: int = 0
+    score_trend: list[dict] = Field(default_factory=list)
+    top_issue_types: list[dict] = Field(default_factory=list)
+
+
+class IngestionStepOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    job_id: str
+    step_key: str
+    status: Literal["waiting", "running", "done", "failed", "skipped"]
+    metrics: dict = Field(default_factory=dict)
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+    error: Optional[str] = None
+
+
+class IngestionJobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    client_id: str
+    guide_id: str
+    status: Literal["processing", "completed", "failed"]
+    overall_progress: int
+    started_at: datetime
+    finished_at: Optional[datetime] = None
+    error: Optional[str] = None
+    steps: list[IngestionStepOut] = Field(default_factory=list)
+
+
+class GuideVersionOut(BaseModel):
+    embedding_model: Optional[str] = None
+    embedding_dim: Optional[int] = None
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    client_id: str
+    filename: str
+    version: int
+    status: str
+    is_active: bool
+    created_at: datetime
+    chunks_count: int = 0
+    rules_count: int = 0
+
+
+class GuideChunkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    client_id: str
+    guide_id: str
+    section: str
+    content: str
+    embedding_status: str
+    token_count: int
+    created_at: datetime
+
+
+class RetrievalTestRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+class RetrievalMatchOut(BaseModel):
+    chunk_id: str
+    guide_id: str
+    section: str
+    content: str
+    similarity: float
+
+
+class IngestionRetryRequest(BaseModel):
+    from_step: Optional[
+        Literal[
+            "uploaded",
+            "text_extracted",
+            "chunked",
+            "embedded",
+            "vectors_stored",
+            "rules_extracted",
+            "ready",
+        ]
+    ] = None
+
+

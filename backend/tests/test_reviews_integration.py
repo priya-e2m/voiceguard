@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 from typing import Sequence
 from unittest.mock import MagicMock
@@ -80,15 +81,23 @@ def test_post_reviews_integration_with_mocked_llm(monkeypatch) -> None:
     mock_db.query.return_value.filter.return_value.first.side_effect = [glow_client, None]
     mock_db.query.return_value.filter.return_value.all.return_value = [rule]
 
+    from app.config import get_settings
+    from app.models import BrandGuide
+    settings = get_settings()
+    mock_db.query.return_value.filter.return_value.order_by.return_value.first.return_value = BrandGuide(
+        id="guide-1", client_id="client-glow", version=1, raw_text="Avoid aggressive sales language.",
+        embedding_model=settings.embedding_model, embedding_dim=settings.embedding_dimension)
+
     def fake_refresh(obj):
         if isinstance(obj, Review):
             obj.id = "review-123"
+            obj.created_at = datetime.now(timezone.utc)
             obj.suggestions = []
 
     mock_db.refresh.side_effect = fake_refresh
 
     monkeypatch.setattr("app.services.review_service.get_embedding_provider", lambda: FakeEmbedder())
-    monkeypatch.setattr("app.services.review_service.get_ai_reviewer_provider", lambda: FakeAIReviewer())
+    monkeypatch.setattr("app.services.ai_reviewer.get_ai_reviewer_provider", lambda: FakeAIReviewer())
     monkeypatch.setattr("app.services.review_service.retrieve_client_chunks", lambda db, client_id, query_embedding, limit=5: [chunk])
 
     app.dependency_overrides[get_db] = lambda: mock_db
@@ -107,3 +116,4 @@ def test_post_reviews_integration_with_mocked_llm(monkeypatch) -> None:
         assert data["status"] == "pending"
     finally:
         app.dependency_overrides.clear()
+

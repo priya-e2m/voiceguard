@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,12 +19,21 @@ def utcnow() -> datetime:
 
 class Client(Base):
     __tablename__ = "clients"
+    owner_id = mapped_column(UUID(as_uuid=False), ForeignKey("users.id",ondelete="CASCADE"), nullable=True, index=True)
+    archived = mapped_column(Boolean,default=False,nullable=False)
+    max_length = mapped_column(Integer,nullable=True)
 
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
     industry: Mapped[str] = mapped_column(String(255), nullable=False)
     brand_voice: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    drafts: Mapped[list["Draft"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    guides: Mapped[list["BrandGuide"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    chunks: Mapped[list["GuideChunk"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    rules: Mapped[list["Rule"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    reviews: Mapped[list["Review"]] = relationship(back_populates="client", cascade="all, delete-orphan")
 
 
 class Draft(Base):
@@ -84,12 +93,6 @@ class ActivityEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     draft: Mapped[Optional["Draft"]] = relationship(back_populates="activity_events")
-
-    guides: Mapped[list["BrandGuide"]] = relationship(back_populates="client", cascade="all, delete-orphan")
-    chunks: Mapped[list["GuideChunk"]] = relationship(back_populates="client", cascade="all, delete-orphan")
-    rules: Mapped[list["Rule"]] = relationship(back_populates="client", cascade="all, delete-orphan")
-    reviews: Mapped[list["Review"]] = relationship(back_populates="client", cascade="all, delete-orphan")
-    drafts: Mapped[list["Draft"]] = relationship(back_populates="client", cascade="all, delete-orphan")
 
 
 class BrandGuide(Base):
@@ -98,73 +101,21 @@ class BrandGuide(Base):
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
     client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    embedding_dim: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-class Draft(Base):
-    __tablename__ = "drafts"
-    __table_args__ = (
-        Index("ix_drafts_client_id_updated_at", "client_id", "updated_at"),
-    )
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    current_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
-    writer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    latest_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
-
-    client: Mapped["Client"] = relationship(back_populates="drafts")
-    versions: Mapped[list["DraftVersion"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-        order_by="DraftVersion.version_number",
-    )
-    activity_events: Mapped[list["ActivityEvent"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-    )
-
-
-class DraftVersion(Base):
-    __tablename__ = "draft_versions"
-    __table_args__ = (
-        Index("ix_draft_versions_draft_id_version_number", "draft_id", "version_number"),
-    )
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    draft_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=False)
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
-    change_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    summary: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped["Draft"] = relationship(back_populates="versions")
-
-
-class ActivityEvent(Base):
-    __tablename__ = "activity_events"
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    draft_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=True, index=True)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped[Optional["Draft"]] = relationship(back_populates="activity_events")
 
     client: Mapped["Client"] = relationship(back_populates="guides")
     chunks: Mapped[list["GuideChunk"]] = relationship(back_populates="guide", cascade="all, delete-orphan")
     rules: Mapped[list["Rule"]] = relationship(back_populates="guide", cascade="all, delete-orphan")
+    ingestion_jobs: Mapped[list["IngestionJob"]] = relationship(back_populates="guide", cascade="all, delete-orphan")
 
 
 class GuideChunk(Base):
@@ -185,67 +136,13 @@ class GuideChunk(Base):
     guide_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("brand_guides.id", ondelete="CASCADE"), nullable=False)
     section: Mapped[str] = mapped_column(String(255), default="General", nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(768), nullable=False)
+    embedding_status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    token_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-class Draft(Base):
-    __tablename__ = "drafts"
-    __table_args__ = (
-        Index("ix_drafts_client_id_updated_at", "client_id", "updated_at"),
-    )
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    current_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
-    writer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    latest_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
-
-    client: Mapped["Client"] = relationship(back_populates="drafts")
-    versions: Mapped[list["DraftVersion"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-        order_by="DraftVersion.version_number",
-    )
-    activity_events: Mapped[list["ActivityEvent"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-    )
-
-
-class DraftVersion(Base):
-    __tablename__ = "draft_versions"
-    __table_args__ = (
-        Index("ix_draft_versions_draft_id_version_number", "draft_id", "version_number"),
-    )
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    draft_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=False)
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
-    change_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    summary: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped["Draft"] = relationship(back_populates="versions")
-
-
-class ActivityEvent(Base):
-    __tablename__ = "activity_events"
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    draft_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=True, index=True)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped[Optional["Draft"]] = relationship(back_populates="activity_events")
 
     client: Mapped["Client"] = relationship(back_populates="chunks")
     guide: Mapped["BrandGuide"] = relationship(back_populates="chunks")
@@ -277,66 +174,11 @@ class Review(Base):
     original_draft: Mapped[str] = mapped_column(Text, nullable=False)
     final_draft: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    warnings: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-class Draft(Base):
-    __tablename__ = "drafts"
-    __table_args__ = (
-        Index("ix_drafts_client_id_updated_at", "client_id", "updated_at"),
-    )
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    current_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
-    writer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    latest_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
-
-    client: Mapped["Client"] = relationship(back_populates="drafts")
-    versions: Mapped[list["DraftVersion"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-        order_by="DraftVersion.version_number",
-    )
-    activity_events: Mapped[list["ActivityEvent"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
-    )
-
-
-class DraftVersion(Base):
-    __tablename__ = "draft_versions"
-    __table_args__ = (
-        Index("ix_draft_versions_draft_id_version_number", "draft_id", "version_number"),
-    )
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    draft_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=False)
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
-    change_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    summary: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped["Draft"] = relationship(back_populates="versions")
-
-
-class ActivityEvent(Base):
-    __tablename__ = "activity_events"
-
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    draft_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=True, index=True)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    draft: Mapped[Optional["Draft"]] = relationship(back_populates="activity_events")
     finalized_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     client: Mapped["Client"] = relationship(back_populates="reviews")
@@ -378,60 +220,42 @@ class Rewrite(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-class Draft(Base):
-    __tablename__ = "drafts"
-    __table_args__ = (
-        Index("ix_drafts_client_id_updated_at", "client_id", "updated_at"),
-    )
+class IngestionJob(Base):
+    __tablename__ = "ingestion_jobs"
 
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
     client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    current_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
-    writer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    latest_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+    guide_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("brand_guides.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(32), default="processing", nullable=False)
+    overall_progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    client: Mapped["Client"] = relationship(back_populates="drafts")
-    versions: Mapped[list["DraftVersion"]] = relationship(
-        back_populates="draft",
+    guide: Mapped["BrandGuide"] = relationship(back_populates="ingestion_jobs")
+    steps: Mapped[list["IngestionStep"]] = relationship(
+        back_populates="job",
         cascade="all, delete-orphan",
-        order_by="DraftVersion.version_number",
-    )
-    activity_events: Mapped[list["ActivityEvent"]] = relationship(
-        back_populates="draft",
-        cascade="all, delete-orphan",
+        order_by="IngestionStep.id",
     )
 
 
-class DraftVersion(Base):
-    __tablename__ = "draft_versions"
-    __table_args__ = (
-        Index("ix_draft_versions_draft_id_version_number", "draft_id", "version_number"),
-    )
+class IngestionStep(Base):
+    __tablename__ = "ingestion_steps"
 
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    draft_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=False)
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
-    change_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    summary: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    job_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("ingestion_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    step_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="waiting", nullable=False)
+    metrics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    draft: Mapped["Draft"] = relationship(back_populates="versions")
+    job: Mapped["IngestionJob"] = relationship(back_populates="steps")
 
 
-class ActivityEvent(Base):
-    __tablename__ = "activity_events"
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
-    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
-    draft_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False), ForeignKey("drafts.id", ondelete="CASCADE"), nullable=True, index=True)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
-    draft: Mapped[Optional["Draft"]] = relationship(back_populates="activity_events")
+
+

@@ -1,7 +1,9 @@
+import {useRevision} from '../services/live';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type ActivityEvent, type WorkspaceStats } from '../services/api';
 
 export function useActivity(clientId: string) {
+  const revision=useRevision();
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [stats, setStats] = useState<WorkspaceStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +25,7 @@ export function useActivity(clientId: string) {
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload,revision]);
 
   return { events, stats, loading, reload };
 }

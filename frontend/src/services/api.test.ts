@@ -1,3 +1,10 @@
-import{describe,it,expect}from'vitest';import{demoRewrite,sampleDrafts}from'./api';
-describe('verified rewrite API mock',()=>{it('returns a corrected draft with rule-linked changes and zero verification findings',()=>{const input=sampleDrafts[0];const result=demoRewrite(input.text,input.client_id);expect(result.rewritten_text).not.toBe(input.text);expect(result.changes.length).toBeGreaterThan(0);expect(result.changes.every(c=>c.rule_quote.length>0)).toBe(true);expect(result.verification).toEqual({hard_violations:[],ai_issues:[],attempts:2,score:96});expect(result.diff.some(d=>d.kind==='delete')).toBe(true);expect(result.diff.some(d=>d.kind==='insert')).toBe(true)});it('leaves clean copy unchanged',()=>{const input=sampleDrafts[5];const result=demoRewrite(input.text,input.client_id);expect(result.rewritten_text).toBe(input.text);expect(result.changes).toHaveLength(0)})});
-it('returns the specified GlowNest rewrite with three cited changes and score 96',()=>{const result=demoRewrite(sampleDrafts[0].text,'glownest');expect(result.rewritten_text).toBe("Discover GlowNest's nourishing serum, made to help support healthier-looking skin over time.");expect(result.verification).toEqual({hard_violations:[],ai_issues:[],attempts:2,score:96});expect(result.changes).toHaveLength(3);expect(result.changes.every(change=>change.rule_quote.length>0)).toBe(true)});
+import {describe,it,expect,vi} from 'vitest';
+import {httpApi} from './httpApi';
+describe('HTTP data layer',()=>{
+ it('reads clients from the API',async()=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify([]),{status:200})));
+  expect(await httpApi.clients()).toEqual([]);
+  expect(fetch).toHaveBeenCalled();
+  vi.unstubAllGlobals();
+ });
+});

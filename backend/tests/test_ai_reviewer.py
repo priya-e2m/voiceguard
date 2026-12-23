@@ -64,4 +64,22 @@ def test_invalid_json_retries_once_then_returns_empty_with_warning() -> None:
     assert provider.calls == 2
     assert results == []
     assert len(warnings) == 1
-    assert "invalid JSON" in warnings[0]
+    assert warnings == ["Demo reviewer"]
+
+
+def test_gemini_fallback_after_invalid_primary(monkeypatch):
+    import json
+    from app.services import ai_reviewer as module
+    from app.config import get_settings
+    settings = get_settings()
+    calls = []
+    def generate(self, draft, guidelines):
+        calls.append(self.model)
+        if self.model == settings.llm_model:
+            return "{"
+        return json.dumps({"suggestions": []})
+    monkeypatch.setattr(module.GeminiAIReviewerProvider, "generate_review_json", generate)
+    provider = module.GeminiAIReviewerProvider()
+    result, warnings = module.run_ai_review("Hello", ["Be friendly"], "", provider)
+    assert calls == [settings.llm_model, settings.llm_model, settings.llm_model_fallback]
+    assert result == [] and warnings == []

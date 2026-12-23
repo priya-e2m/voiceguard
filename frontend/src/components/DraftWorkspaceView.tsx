@@ -1,6 +1,8 @@
+import { Roll } from '../public/Common';
 import { useEffect, useState } from 'react';
+import {useRevision} from '../services/live';
 import { Check, Clock3, Eye, RotateCcw, Sparkles, X } from 'lucide-react';
-import { api, demoReview, type Client, type Draft, type DraftVersion, type Review, type Suggestion } from '../services/api';
+import { api, RateLimitError, type Client, type Draft, type DraftVersion, type Review, type RewriteResult, type Suggestion } from '../services/api';
 import { useDraftVersions } from '../hooks/useDraftVersions';
 import { useAutosave } from '../hooks/useAutosave';
 import { brandScore } from '../lib/score';
@@ -27,6 +29,16 @@ export function DraftWorkspaceView({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [viewingVersion, setViewingVersion] = useState<DraftVersion | null>(null);
   const [compareFrom, setCompareFrom] = useState<number | null>(null);
+  const [rateLimitSec, setRateLimitSec] = useState(0);
+  const [rewriteResult, setRewriteResult] = useState<RewriteResult | null>(null);
+  const [rewriting, setRewriting] = useState(false);
+  const revision=useRevision();
+
+  useEffect(() => {
+    if (rateLimitSec <= 0) return;
+    const t = setTimeout(() => setRateLimitSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [rateLimitSec]);
 
   const { versions, diff, setDiff, reload: reloadVersions, compareVersions, restoreVersion } =
     useDraftVersions(client.id, draftId);
@@ -38,15 +50,15 @@ export function DraftWorkspaceView({
       .then((d) => {
         if (!active) return;
         setDraft(d);
-        setContent(d.content);
-        setReview(null);
+        setContent(d.content ?? (d as unknown as { current_text?: string }).current_text ?? '');
+        void api.reviews(client.id).then(rows=>{if(active)setReview(rows.find(r=>r.draft_id===draftId)||null)}).catch(()=>{});
         setViewingVersion(null);
       })
       .catch(() => onNotify('Could not load draft'));
     return () => {
       active = false;
     };
-  }, [client.id, draftId, onNotify]);
+  }, [client.id, draftId]);
 
   const { status: saveStatus, isDirty, lastSavedAt, flush } = useAutosave({
     storageKey: `vg-draft-${client.id}-${draftId}`,
@@ -60,6 +72,16 @@ export function DraftWorkspaceView({
       void reloadVersions();
     },
   });
+
+  useEffect(()=>{
+    if(!draft || isDirty || content!==draft.content)return;
+    let live=true;
+    void Promise.all([api.draft(client.id,draftId),api.reviews(client.id)]).then(([d,rows])=>{
+      if(!live)return;
+      setDraft(d);setContent(d.content);setReview(rows.find(r=>r.draft_id===draftId)||null);
+    }).catch(()=>{});
+    return()=>{live=false;};
+  },[revision]);
 
   // Unsaved-changes guard on browser close/refresh
   useEffect(() => {
@@ -83,16 +105,62 @@ export function DraftWorkspaceView({
   async function runReview() {
     if (!draft) return;
     await flush();
-    const r = demoReview(client.id, content);
-    setReview(r);
-    const score = brandScore(r.suggestions);
+    try {
+      const r = await api.reviewDraft(client.id, draft.id);
+      const score = brandScore(r.suggestions);
+      const updated = await api.updateDraft(client.id, draft.id, {
+        status: 'in_review',
+        score,
+        note: 'Ran brand voice review',
+      });
+      setDraft(updated);
+      setReview(r);
+      onNotify('Brand voice review complete');
+    } catch (error) {
+      if (error instanceof RateLimitError) {
+        setRateLimitSec(error.retryAfter);
+        onNotify(`Too many requests, try again in ${error.retryAfter} seconds`);
+      } else {
+        onNotify(error instanceof Error ? error.message : 'Review failed');
+      }
+    }
+  }
+
+  async function runRewrite() {
+    if (!draft) return;
+    await flush();
+    setRewriting(true);
+    try {
+      const currentReview=review || await api.reviewDraft(client.id,draft.id);
+      setReview(currentReview);
+      const res = await api.rewrite(currentReview.id, content, client.id);
+      setRewriteResult(res);
+      onNotify(`Rewrite ready · Score ${res.verification.score}`);
+    } catch (error) {
+      if (error instanceof RateLimitError) {
+        setRateLimitSec(error.retryAfter);
+        onNotify(`Too many requests, try again in ${error.retryAfter} seconds`);
+      } else {
+        onNotify('Rewrite failed');
+      }
+    } finally {
+      setRewriting(false);
+    }
+  }
+
+  async function applyRewrite() {
+    if (!draft || !rewriteResult) return;
+    const nextText = rewriteResult.rewritten_text;
+    setContent(nextText);
     const updated = await api.updateDraft(client.id, draft.id, {
-      status: 'in_review',
-      score,
-      note: 'Ran brand voice review',
+      content: nextText,
+      note: 'Applied verified brand voice rewrite',
+      score: rewriteResult.verification.score,
     });
     setDraft(updated);
-    onNotify('Brand voice review complete');
+    setRewriteResult(null);
+    await reloadVersions();
+    onNotify('Rewrite applied');
   }
 
   function applySuggestion(s: Suggestion, action: 'accepted' | 'dismissed') {
@@ -106,6 +174,8 @@ export function DraftWorkspaceView({
       x.id === s.id ? { ...x, status: action } : x
     );
     setReview({ ...review, final_draft: nextContent, suggestions: nextSuggestions });
+    void api.updateSuggestion(s.id,action).catch(()=>onNotify('Could not save suggestion'));
+    if(action==='accepted' && draft) void api.updateDraft(client.id,draft.id,{content:nextContent,note:'Accepted suggestion',change_type:'accepted_suggestion'} as Parameters<typeof api.updateDraft>[2]).then(setDraft).catch(()=>onNotify('Could not save edit'));
   }
 
   async function handleRestoreVersion(versionNumber: number) {
@@ -157,11 +227,27 @@ export function DraftWorkspaceView({
           <span className="score-chip">
             Brand score <b>{hasReview && displayScore !== null ? displayScore : '—'}</b>
           </span>
+          {review?.cached && <span className="statuschip">Instant result</span>}
           <button className="textbtn" onClick={() => setHistoryOpen(true)}>
             <Clock3 size={14} /> History ({versions.length})
           </button>
-          <button className="primary" onClick={() => void runReview()} disabled={!content.trim()}>
-            <Sparkles size={14} /> Review draft
+          <button className="primary" onClick={() => void runReview()} disabled={!(content || '').trim() || rateLimitSec > 0}>
+            <Roll><Sparkles size={14} /> Review draft</Roll>
+          </button>
+          {review&&<button className="quiet" onClick={()=>void (async()=>{
+            try{
+              await flush();
+              const r=await api.finalize(review.id,content);
+              await api.updateDraft(client.id,draft.id,{status:'finalized'});
+              setReview(r);onNotify('Draft finalized');
+            }catch{onNotify('Could not finalize draft');}
+          })()}>Finalize</button>}
+          <button
+            className="primary rewrite-action"
+            onClick={() => void runRewrite()}
+            disabled={!(content || '').trim() || rewriting || rateLimitSec > 0}
+          >
+            <Roll><Sparkles size={14} /> {rewriting ? 'Rewriting…' : 'Rewrite in brand voice'}</Roll>
           </button>
         </div>
       </div>
@@ -184,6 +270,22 @@ export function DraftWorkspaceView({
               Back to latest
             </button>
           </div>
+        </div>
+      )}
+
+      {rewriteResult && (
+        <div className="rewrite-result">
+          <div>
+            <b>Verified Rewrite · Score {rewriteResult.verification.score}</b>
+            <span>Attempts: {rewriteResult.verification.attempts}</span>
+            <button className="primary" onClick={() => void applyRewrite()}>
+              <Roll><Check size={13} /> Apply rewrite</Roll>
+            </button>
+            <button className="quiet" onClick={() => setRewriteResult(null)}>
+              Dismiss
+            </button>
+          </div>
+          <p>{rewriteResult.rewritten_text}</p>
         </div>
       )}
 
@@ -211,7 +313,7 @@ export function DraftWorkspaceView({
         </section>
 
         <section className="suggestions">
-          <div className="panehead">
+          <div className="panehead sticky-head">
             <b>Suggestions</b>
             <span className="tinycount">{review ? review.suggestions.length : 0}</span>
           </div>
@@ -234,7 +336,10 @@ export function DraftWorkspaceView({
                   <span className={s.source === 'ai' ? 'ai tag' : 'code tag'}>
                     {s.source === 'ai' ? 'AI check' : 'Code check'}
                   </span>
-                  <span>{s.issue_type}</span>
+                  <span>
+                    <i className={`severity ${s.severity || 'medium'}`} />
+                    {s.issue_type}
+                  </span>
                 </div>
                 <div className="original">“{s.original_text}”</div>
                 <p className="explanation">{s.explanation}</p>
@@ -291,3 +396,5 @@ export function DraftWorkspaceView({
     </section>
   );
 }
+
+

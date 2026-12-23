@@ -1,7 +1,9 @@
+import {useRevision} from '../services/live';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Draft, type DraftStatus } from '../services/api';
 
 export function useDrafts(clientId: string) {
+  const revision=useRevision();
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export function useDrafts(clientId: string) {
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload,revision]);
 
   const createDraft = useCallback(
     async (title: string, content = '') => {

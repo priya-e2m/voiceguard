@@ -1,5 +1,14 @@
 import { Archive, CheckCircle2, FilePlus2, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import type { ActivityEvent } from '../services/api';
+import {useEffect,useState} from 'react';
+
+function RelativeTime({date}:{date:string}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
+  const minutes=Math.round((new Date(date).getTime()-now)/60000);
+  const [amount,unit]:[number,Intl.RelativeTimeFormatUnit]=Math.abs(minutes)<60?[minutes,'minute']:Math.abs(minutes)<1440?[Math.round(minutes/60),'hour']:[Math.round(minutes/1440),'day'];
+  return <time dateTime={date} title={new Date(date).toLocaleString()}>{new Intl.RelativeTimeFormat(undefined,{numeric:'auto'}).format(amount,unit)}</time>;
+}
 
 interface ActivityTimelineProps {
   events: ActivityEvent[];
@@ -49,7 +58,7 @@ export function ActivityTimeline({ events, loading, onSelectDraft }: ActivityTim
               <b>{ev.actor}</b> {ev.summary}
             </div>
             <div className="activity-meta">
-              <span>{new Date(ev.created_at).toLocaleString()}</span>
+              <RelativeTime date={ev.created_at}/>
               {ev.draft_id && onSelectDraft && (
                 <button className="textbtn" onClick={() => onSelectDraft(ev.draft_id!)}>
                   Open draft

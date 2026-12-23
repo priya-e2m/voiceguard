@@ -1,11 +1,21 @@
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
 from app.models import ActivityEvent, Client, Draft, DraftVersion
+
+def test_current_score_uses_latest_pending_suggestions():
+    from app.routers.workspaces import _current_score
+    db=MagicMock()
+    db.query.return_value.filter.return_value.order_by.return_value.first.return_value=SimpleNamespace(
+        suggestions=[SimpleNamespace(source="code",status="pending"),
+                     SimpleNamespace(source="ai",status="pending"),
+                     SimpleNamespace(source="code",status="accepted")])
+    assert _current_score(db,SimpleNamespace(id="draft",client_id="client"))==85
 
 
 def _override_db(mock_db: MagicMock):
@@ -28,7 +38,8 @@ def test_client_isolation_returns_404() -> None:
         app.dependency_overrides.clear()
 
 
-def test_autosave_60s_collapsing() -> None:
+@patch("app.routers.workspaces._current_score",return_value=None)
+def test_autosave_60s_collapsing(_score) -> None:
     """Manual edits within 60 seconds collapse into the existing manual_edit version."""
     now = datetime.now(timezone.utc)
     draft = Draft(
@@ -183,7 +194,8 @@ def test_diff_output() -> None:
         app.dependency_overrides.clear()
 
 
-def test_accepting_suggestion_creates_version_and_activity() -> None:
+@patch("app.routers.workspaces._current_score",return_value=None)
+def test_accepting_suggestion_creates_version_and_activity(_score) -> None:
     """PATCH with change_type='accepted_suggestion' always creates a new version and activity event."""
     now = datetime.now(timezone.utc)
     v1 = DraftVersion(
@@ -234,7 +246,8 @@ def test_accepting_suggestion_creates_version_and_activity() -> None:
         app.dependency_overrides.clear()
 
 
-def test_workspace_stats() -> None:
+@patch("app.routers.workspaces._workspace_scores",return_value=[88,89])
+def test_workspace_stats(_scores) -> None:
     """GET /clients/{id}/workspace returns aggregated workspace statistics."""
     now = datetime.now(timezone.utc)
     glow = Client(

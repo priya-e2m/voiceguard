@@ -1,18 +1,39 @@
-# RebelFit Brand Guide
+# RebelFit editorial guide
 
-## Tone
-RebelFit is bold, energetic, and unapologetically motivational. We rally our community to show up, put in the work, and celebrate real effort. Our voice is direct, empowering, and action-oriented. We never use shaming language, guilt trips, or body-negative framing.
+## Audience and purpose
 
-## Vocabulary
-Use strong, active verbs like "push," "build," "sprint," "own," and "power through."
-Banned words: Never use "easy" or "effortless" to describe workouts, nutrition, or progress.
-Real results come from grit and consistency, not shortcuts.
+Write for members of different training backgrounds. Introduce the strength studio through the practical decisions readers make in their own lives. Begin with the situation a reader recognizes and explain what the product or service can reasonably help them do. Keep the focus on the reader’s next step. A good paragraph gives enough context to understand the benefit without assuming familiarity with the brand or its internal terminology.
 
-## Product Naming
-Always write "RebelFit" with a capital R and capital F. Never write "Rebelfit", "rebelfit", or "REBELFIT".
+## Voice and terminology
 
-## Marketing Claims
-Celebrate progress, strength, and stamina rather than unrealistic physical ideals. Never shame readers for missing a workout or starting from scratch. Keep claims grounded in effort and training consistency.
+1. Do use active voice and short sentences.
+2. Do name the movement or class.
+3. Don't shame bodies or frame exercise as compensation for food.
 
-## Formatting
-Write short punchy sentences. Avoid passive voice—keep the subject doing the action. Use strong, direct calls to action that inspire movement without sounding like a generic infomercial.
+1. Do: Write RebelFit as one word. Avoid easy, effortless and no pain no gain. Use active voice and short sentences. Never shame bodies or suggest exercise compensates for food. The voice should feel bold and energetic. Read each sentence aloud before publication. Prefer familiar words, concrete descriptions and a clear subject. If a sentence needs two qualifications, consider splitting it. Keep terminology consistent across the headline, body, caption and call to action. Ask an editor to check any wording that changes the meaning of a product name or service description.
+2. Do not invent claims.
+
+## Evidence and claims
+
+Use published class schedules and coach descriptions to support factual statements. Keep the source with the working draft so a reviewer can check it. Distinguish an observed result from a promise about a future outcome. If a detail has changed since the last release, confirm it with the owner before publishing. Avoid filling gaps with assumptions. A useful description can be specific about a process or feature even when a numerical claim is unavailable.
+
+## Across channels
+
+For an email, introduce the reason for writing in the opening paragraph and close with one clear next step. For a social caption, retain the essential context even if the surrounding post is short. For a longer article, use headings that tell readers what they will learn. Repeat important qualifications near the claim they describe. When adapting a paragraph for another channel, review the whole passage again because a shortened sentence can lose its original meaning.
+
+## Editorial review
+
+When reviewing a strength class launch, check the draft against the current guide and the approved source material. Mark language that creates an expectation the team cannot support. Offer a replacement that preserves the intended meaning. Writers may dismiss a suggestion after checking the source, but should record the reason in the draft notes. Use version history to compare the earlier wording with the approved text before handing it to the publishing team.
+
+## Examples and exceptions
+
+A coach quote may use a longer sentence when a safety instruction needs context. Treat exceptions as narrow cases with a named source and a clear owner. A general rule still applies to the surrounding copy. If an exception seems to conflict with a mandatory disclosure, ask the responsible editor to resolve it before publication. Record the decision alongside the source material so future writers can apply the same interpretation when they encounter a similar situation.
+
+## Working with the team
+
+Prepare copy for a mobility session by collecting the latest approved details first. Note which statements require a second review and which team owns the underlying information. Share a clean version and a short explanation of any unusual choices. Editors should check the final text in its intended layout, where a heading or button can change how a sentence is understood. Leave enough time for a second pass after the design has been assembled.
+
+## Final checks
+
+Before publishing, verify the brand spelling, factual claims and required qualifications. Check links against their intended destination and read the final copy in order. Look for a consistent voice from the opening through the closing action. Archive superseded drafts with their review history intact. For future campaigns, start from the current guide and confirm that the examples still reflect the product. Send unresolved questions to the appropriate editor before scheduling publication.
+

@@ -35,7 +35,7 @@ export function InsightsPanel({ stats, loading }: InsightsPanelProps) {
         <section className="insights-card">
           <h3>Score Trend</h3>
           <div className="trend-bars">
-            {stats.score_trend.map((pt) => (
+            {(stats.score_trend || []).map((pt) => (
               <div key={pt.date} className="trend-col">
                 <div className="trend-bar-wrap">
                   <div
@@ -54,7 +54,7 @@ export function InsightsPanel({ stats, loading }: InsightsPanelProps) {
         <section className="insights-card">
           <h3>Top Issue Types</h3>
           <div className="issue-bars">
-            {stats.top_issue_types.map((item) => (
+            {(stats.top_issue_types || []).map((item) => (
               <div key={item.issue_type} className="issue-row">
                 <span>{item.issue_type}</span>
                 <div className="issue-track">

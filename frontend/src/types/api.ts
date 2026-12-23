@@ -3,6 +3,7 @@ export interface Client {
   name: string;
   industry: string;
   brand_voice: string;
+  guide_status?: string;
   created_at: string;
 }
 
@@ -55,6 +56,7 @@ export interface Review {
   finalized_at: string | null;
   warnings: string[];
   suggestions: Suggestion[];
+  cached?: boolean;
 }
 
 export type DraftStatus = "draft" | "in_review" | "finalized" | "archived";
@@ -66,6 +68,8 @@ export interface Draft {
   content: string;
   status: DraftStatus;
   current_version: number;
+  version_count?: number;
+  current_text?: string;
   score: number | null;
   last_reviewed_at: string | null;
   created_at: string;
@@ -122,4 +126,85 @@ export interface WorkspaceStats {
   total_reviews: number;
   top_issue_types: { issue_type: string; count: number }[];
   score_trend: { date: string; score: number }[];
+}
+
+export type IngestionStepKey =
+  | "uploaded"
+  | "text_extracted"
+  | "chunked"
+  | "embedded"
+  | "vectors_stored"
+  | "rules_extracted"
+  | "ready";
+
+export type IngestionStepState = "waiting" | "running" | "done" | "failed" | "skipped";
+
+export interface IngestionStep {
+  key?: IngestionStepKey;
+  name?: string;
+  label?: string;
+  state?: IngestionStepState;
+  status?: IngestionStepStatus;
+  detail?: string | null;
+  error?: string | null;
+  duration_ms?: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface IngestionStatus {
+  guide_id: string;
+  client_id: string;
+  filename: string;
+  version: number;
+  status: "processing" | "ready" | "failed";
+  progress: number;
+  steps: IngestionStep[];
+  error?: string;
+}
+
+export interface GuideChunk {
+  id: string;
+  guide_id?: string;
+  section_title?: string;
+  content: string;
+  chunk_index: number;
+  embedding_status?: "embedded" | "pending" | "failed";
+  token_count?: number;
+}
+
+export interface RetrievalMatch {
+  chunk_id: string;
+  guide_id?: string;
+  chunk_index?: number;
+  section_title?: string;
+  content: string;
+  similarity?: number;
+  score?: number;
+}
+
+export type IngestionStepStatus = "pending" | "running" | "completed" | "failed";
+
+export interface IngestionJob {
+  id: string;
+  guide_id: string;
+  client_id: string;
+  status: "pending" | "running" | "completed" | "failed";
+  current_step?: string | null;
+  steps: IngestionStep[];
+  error?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GuideVersion {
+  id: string;
+  client_id: string;
+  filename: string;
+  version: number;
+  status: string;
+  chunks_count: number;
+  rules_count: number;
+  created_at: string;
+  active?: boolean;
 }

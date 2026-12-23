@@ -30,6 +30,24 @@ Rules and chunks from one client can never appear in another client's review.
 - **60-Second Autosave Collapsing**: Consecutive `manual_edit` updates within 60 seconds update the latest `manual_edit` version in-place instead of creating a new row, preventing unbounded row growth during active typing while preserving distinct milestones (`accepted_suggestion`, `rewrite_applied`, `restore`).
 - **Storage & Limits**: Full text snapshots per version are stored in PostgreSQL `TEXT` columns (TOAST-compressed). Paginated list endpoints (`/drafts`, `/activity`) cap responses at 20 items per page, and drafts are soft-archived (`status = "archived"`) rather than hard-deleted so audit trails remain intact.
 
-## 6. Known Limitations
+## 6. Why Redis Is Only an Optional Performance Layer
+- **PostgreSQL as Source of Truth**: All durable state (`clients`, `brand_guides`, `rules`, `reviews`, `suggestions`, `draft_versions`) lives in PostgreSQL. Redis is strictly an optional performance layer for:
+  - **Cache 1 (`rules:{client_id}:{guide_version}`, TTL 3600s)**: Avoids repeated `rules` table queries during reviews.
+  - **Cache 2 (`review:{client_id}:{guide_version}:{sha256(draft)}`, TTL 86400s)**: Skips redundant embedding + Gemini LLM calls for identical `(client_id, guide_version, draft)` inputs, returning `cached: true`.
+  - **Sliding-Window Rate Limiter**: Limits `POST /reviews` to 20 requests per 60s per IP using Redis sorted sets (`429` with `Retry-After`).
+  - **Background Guide Ingestion**: Uses RQ when Redis is available, with automatic fallback to FastAPI `BackgroundTasks`.
+- **Graceful Failure Fallback**: `app/services/cache.py` wraps all Redis operations in `try/except`, logs a warning, and returns `None`/`False` (or allows requests in the rate limiter) if `REDIS_URL` is unset or Redis is unreachable.
+- **Cache Invalidation Strategy**: Uploading a new brand guide (`POST /clients/{id}/guides`) immediately invalidates `rules:{client_id}:*` and increments `guide_version` once indexed, naturally busting both rule and review cache keys without stale cross-version hits.
+
+## 7. Brand Guide Ingestion Pipeline & Zero-Downtime Activation
+- **7-Step Tracked Pipeline**: Every guide upload creates an `IngestionJob` with 7 `IngestionStep` rows (`uploaded`, `text_extracted`, `chunked`, `embedded`, `vectors_stored`, `rules_extracted`, `ready`). Each step records `status`, `metrics` (e.g. `chunks_count`, `vectors_count`, `rules_count`), `started_at`, `finished_at`, and `error`.
+- **Zero-Downtime Version Activation**: Newly uploaded `BrandGuide` rows start with `is_active = False`. The previous active guide remains `is_active = True` until the `ready` step succeeds, ensuring failed or in-progress ingestions never break live reviews.
+- **Step-Level Retry**: `POST /clients/{id}/guides/{guide_id}/ingestion/retry` supports retrying from a specific `from_step`, resetting downstream steps and cleaning up partial chunks/rules before re-running.
+
+## 8. Known Limitations
 - **Offset drift**: Character offsets are computed against `original_draft`. If the writer manually edits the draft after review without re-running `POST /reviews`, earlier offsets will no longer align.
 - **LLM recall**: Soft-rule detection depends on the LLM and top-5 retrieved chunks; subtle tone violations may occasionally be missed.
+
+## 9. Live workspace data
+
+PostgreSQL is the sole workspace store. The frontend HTTP facade invalidates queries after mutations, broadcasts changes across tabs and polls a database revision for external changes. Client-scoped endpoints filter records by client ID. Workspace setup invokes the same ingestion and draft services as the API.

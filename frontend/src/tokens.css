@@ -1,0 +1,25 @@
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/space-grotesk';
+:root {
+ --paper:#fcfcfc; --ink:#191919; --muted:#636363; --quiet:#737373; --surface:#fff;
+ --panel:#f4f4f4; --subtle:#ededed; --line:#efefef; --edge:#ddd; --keyline:#ccc;
+ --font:'Geist Variable',sans-serif; --action:'Space Grotesk Variable',sans-serif;
+ --measure:1224px; --gutter:30px; --stripe:40px; --heading:48px; --hero:64px;
+ --code:#844600; --ai:#6c30ad; --accepted:#09633d;
+ --reveal:cubic-bezier(.22,1,.36,1);
+ --error:#be123c;
+}
+.dark {
+ --paper:#121212;--surface:#191919;--ink:#fafafa;--panel:#242424;--line:#292929;
+ --edge:#414141;--keyline:#777;--muted:#bbb;--quiet:#bdbdbd;--subtle:#303030;
+ --accepted:#7be6ad;--code:#ffd08a;--ai:#d9baff;--error:#fdebec;color-scheme:dark;
+}
+@media(max-width:1199px){:root{--heading:40px;--hero:50px}}
+@media(max-width:767px){:root{--heading:32px;--hero:42px;--gutter:20px}}
+.vg-roll{display:grid;height:30px;overflow:hidden;align-content:start;white-space:nowrap}
+.vg-roll>span{height:30px;display:flex;justify-content:center;align-items:center;gap:6px;transition:transform .35s ease-in-out}
+:is(a,button):is(:hover,:focus-visible):not(:disabled)>.vg-roll>span{transform:translateY(-30px)}
+@media(prefers-reduced-motion:reduce){
+ html:focus-within,html{scroll-behavior:auto!important}
+ *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0s!important}
+}
