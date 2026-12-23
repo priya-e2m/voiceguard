@@ -63,12 +63,19 @@ class Credentials(BaseModel):
     name:str|None=Field(default=None,max_length=255)
     remember:bool=False
 def public(u): return {"id":u.id,"name":u.name,"email":u.email}
+def cookie_options():
+    secure=os.getenv("COOKIE_SECURE","false").lower()=="true"
+    same_site=os.getenv("COOKIE_SAMESITE","strict").lower()
+    if same_site not in ("strict","lax","none") or (same_site=="none" and not secure):
+        raise RuntimeError("COOKIE_SAMESITE must be strict, lax, or none; none requires COOKIE_SECURE=true")
+    return {"secure":secure,"samesite":same_site,"path":"/auth"}
+
 def issue(u,response,db,remember=False,sid=None):
     if sid is None:
         session=AuthSession(user_id=u.id)
         db.add(session);db.commit();sid=session.id
     response.set_cookie("vg_refresh",token(u,"refresh",2592000 if remember else 1800,sid,remember),httponly=True,
-       secure=os.getenv("COOKIE_SECURE","false").lower()=="true",samesite="strict",path="/auth",
+       **cookie_options(),
        max_age=2592000 if remember else None)
     return {"access_token":token(u,"access",900,sid),"token_type":"bearer","user":public(u)}
 def email_address(e):
@@ -138,7 +145,7 @@ def reset_password(p:ResetPassword,request:Request,response:Response,db:Session=
     db.query(AuthSession).filter(AuthSession.user_id==u.id).delete(synchronize_session=False)
     db.query(PasswordReset).filter(PasswordReset.user_id==u.id).delete(synchronize_session=False)
     db.commit()
-    response.delete_cookie("vg_refresh",path="/auth")
+    response.delete_cookie("vg_refresh",**cookie_options())
     return {"ok":True}
 @router.post("/refresh")
 def refresh(request:Request,response:Response,db:Session=Depends(get_db)):
@@ -156,7 +163,7 @@ def logout(request:Request,response:Response,db:Session=Depends(get_db)):
         if session: db.delete(session);db.commit()
     except HTTPException:
         pass
-    response.delete_cookie("vg_refresh",path="/auth")
+    response.delete_cookie("vg_refresh",**cookie_options())
     return {"ok":True}
 @router.get("/me")
 def me(u=Depends(get_current_user)): return public(u)
@@ -190,5 +197,5 @@ def remove(response:Response,u=Depends(get_current_user),db:Session=Depends(get_
             stack.enter_context(deleting(c.id))
             invalidate_rules_cache(c.id)
         db.delete(u);db.commit()
-    response.delete_cookie("vg_refresh",path="/auth")
+    response.delete_cookie("vg_refresh",**cookie_options())
     return {"ok":True}

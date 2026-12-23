@@ -38,6 +38,14 @@ The PostgreSQL isolation tests run only when `DATABASE_URL` names a disposable d
 
 ## Deployment
 
+### Railway services
+
+Connect both services to this GitHub repository. Set the backend root directory to `/backend` and the frontend root directory to `/frontend`. Each uses its Dockerfile and Railway's `PORT`.
+
+Set backend Variables to `DATABASE_URL`, `AUTH_SECRET`, `GEMINI_API_KEY`, `COOKIE_SECURE=true`, `CORS_ORIGINS` (the frontend HTTPS origin), and `PUBLIC_APP_URL` (the frontend HTTPS URL). Configure Redis and SMTP variables as needed. For separate cross-site domains, set `COOKIE_SAMESITE=none` with secure cookies; browsers may still block third-party cookies. Same-site custom domains can use the default `strict`.
+
+Set frontend `VITE_API_URL` to the backend's public HTTPS URL and redeploy the frontend whenever it changes. Generate public domains in each service's Networking settings. After verifying and backing up the target database, configure the backend's Railway pre-deploy command as `alembic upgrade head` to apply migrations.
+
 ### Supabase and Railway
 
 Set `DATABASE_URL` in your ignored local `.env` or in Railway's backend Variables. Use the connection string from Supabase **Connect → Session pooler** if your network lacks IPv6. Percent-encode special characters in the password. Never commit the actual URL.
