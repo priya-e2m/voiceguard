@@ -31,7 +31,7 @@ export function Nav({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()=>v
     <Link to="/" className="vg-logo"><Mark/>VoiceGuard</Link>
     <button type="button" className="vg-menu" aria-expanded={open} aria-controls="vg-links" aria-label="Menu" onClick={()=>setOpen(!open)}>{open?<X/>:<Menu/>}</button>
     <div id="vg-links" className={open?'vg-links is-open':'vg-links'}>
-      <Link to="/">Home</Link><Link to="/#features">Features</Link><Link to="/#how-it-works">How it works</Link><Link to="/contact">Contact</Link>
+      <Link to="/">Home</Link><Link to="/#features">Features</Link><Link to="/contact">Contact</Link>
       <Button to={signedIn?'/app/clients':'/login'}>{signedIn?'Open workspace':'Open app'}</Button>
       {signedIn&&<><Link to="/settings">Manage clients</Link><button type="button" onClick={onLogout}>Log out</button></>}
     </div>
@@ -58,7 +58,7 @@ export function Footer(){
     <div className="vg-footlinks">
       <Link className="vg-logo" to="/"><Mark/>VoiceGuard</Link>
       <div><b>Pages</b><Link to="/">Home</Link><Link to="/clients">Clients</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link></div>
-      <div><b>Sections</b><Link to="/#features">Features</Link><Link to="/#how-it-works">How it works</Link><Link to="/#faq">FAQ</Link></div>
+      <div><b>Sections</b><Link to="/#features">Features</Link><Link to="/#faq">FAQ</Link></div>
       <div><b>Socials</b><a href={'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(location.origin)}>Share on LinkedIn ↗</a><a href={'https://twitter.com/intent/tweet?text='+encodeURIComponent('VoiceGuard — Every word, on brand. '+location.origin)}>Share on X ↗</a></div>
     </div><Marquee/>
   </footer>

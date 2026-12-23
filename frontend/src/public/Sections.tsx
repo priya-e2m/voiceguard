@@ -249,17 +249,6 @@ export function Sections() {
  const clients:Client[]=[];
   return (
     <div className="vgs-sections">
-      <section className="vg-frame vgs-block" id="how-it-works">
-        <h2>One voice across every draft</h2>
-        <RevealText>
-          Readers should recognize a brand whether they open an email or read a
-          product page. Give every writer the same guide, show the rule behind
-          each edit and leave the final word to the person writing.
-        </RevealText>
-        <dl className="vgs-grid">
-        </dl>
-      </section>
-      <div className="vg-band" />
       <section className="vg-frame vgs-block" id="clients">
         <div className="vgs-head">
           <h2>Clients</h2>

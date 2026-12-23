@@ -1,5 +1,6 @@
 @import './preview.css';
-body:has(.vg-public){margin:0;background:var(--paper);color:var(--ink)}
+body:has(.vg-public){margin:0;background:#f3f5f2;color:var(--ink)}
+html.dark body:has(.vg-public){background:#181c1b}
 .vg-public{width:min(var(--measure),100% - 2 * var(--gutter));margin:auto;padding:24px 0 52px;font:400 16px/1.5 var(--font);letter-spacing:-.04em;color:var(--ink)}
 .vg-public :where(h1,h2,h3,h4,p,blockquote){margin:0;font-weight:400;color:inherit}
 .vg-public :where(h1){font:400 var(--hero)/1 var(--font);letter-spacing:-.03em}
@@ -8,19 +9,13 @@ body:has(.vg-public){margin:0;background:var(--paper);color:var(--ink)}
 .vg-public :where(button){cursor:pointer;border:none;background:none;padding:0}
 .vg-public :where(a){color:inherit;text-decoration:none}
 .vg-public :focus-visible{outline:2px solid var(--ink);outline-offset:4px}
-.vg-frame{position:relative;box-shadow:inset 0 0 0 1px var(--line)}
+.vg-frame{position:relative;background:var(--paper);box-shadow:none}
 .vg-frame:after,.vg-outline:after{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;
  --tick:linear-gradient(var(--ink) 0 0);
  background:var(--tick) left top,var(--tick) left bottom,var(--tick) right top,var(--tick) right bottom,var(--tick) left top,var(--tick) right top,var(--tick) left bottom,var(--tick) right bottom;
  background-size:8px 1px,8px 1px,8px 1px,8px 1px,1px 8px,1px 8px,1px 8px,1px 8px;background-repeat:no-repeat}
-.vg-band{height:var(--stripe);background:repeating-linear-gradient(-45deg,transparent 0 3px,var(--edge) 3px 4px)}
-body:has(.vg-public .vg-hero){position:relative;isolation:isolate}
-body:has(.vg-public .vg-hero):before{
-  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:url('/scroll-contours.png') center top / 100% auto repeat-y;
-  filter:brightness(0);opacity:.12;
-}
-html.dark body:has(.vg-public .vg-hero):before{filter:brightness(0) invert(1);opacity:.16}
+.vg-public .vg-frame:after{display:none}
+.vg-band{height:24px;background:transparent}
 .vg-nav,.vg-logo,.vg-links,.vg-button,.vg-actions,.vg-meta,.vg-marquee,.vg-marquee div,.vg-marquee span{display:flex;align-items:center}
 .vg-nav{padding:12px 32px;justify-content:space-between;z-index:10;background:var(--paper);animation:vg-in .97s var(--reveal)}
 .vg-logo{font:650 25px/1 var(--font);letter-spacing:-.065em;gap:7px;color:var(--ink)}
