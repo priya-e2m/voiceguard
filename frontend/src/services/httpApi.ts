@@ -34,6 +34,10 @@ function versionMap(v:any) {return {...v,content:v.text,note:v.summary || v.chan
 function ingestionMap(j:any) {return {...j,status:j.status==='completed'?'ready':j.status,progress:j.overall_progress,
   filename:j.filename,version:j.version,steps:j.steps.map((s:any)=>({...s,key:s.step_key,state:s.status}))};}
 async function clientMap(c:any) {
+  if (typeof c.guide_status === 'string' && typeof c.rules_count === 'number') {
+    return {...c, guide_status:c.guide_status, rules_count:c.rules_count??0, chunks_count:c.chunks_count??0,
+      score:c.score??undefined, last_review:c.last_review??undefined, max_length:c.max_length??undefined};
+  }
   const [guides,rules,stats] = await Promise.all([request<any[]>(cp(c.id)+'/guides'),request<any[]>(cp(c.id)+'/rules'),request<any>(cp(c.id)+'/workspace')]);
   const active=guides.find(g=>g.is_active);
   const limit=rules.find(r=>r.rule_type==='max_length');

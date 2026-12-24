@@ -3,11 +3,11 @@ import logging
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from rq import Queue
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import case, func, text
 
 from app.database import SessionLocal, get_db
 from app.auth.jwt import get_current_user
-from app.models import BrandGuide, Client, GuideChunk, IngestionJob, Rule
+from app.models import BrandGuide, Client, GuideChunk, IngestionJob, Review, Rule, Suggestion
 from app.schemas import (
     ClientCreate,
     ClientDetailOut,
@@ -75,8 +75,57 @@ def run_guide_ingestion_job(guide_id: str, job_id: str, owner_id: str, from_step
 
 
 @router.get("", response_model=list[ClientOut])
-def list_clients(db: Session = Depends(get_db)) -> list[Client]:
-    return db.query(Client).filter(Client.archived.is_(False)).order_by(Client.created_at.asc()).all()
+def list_clients(db: Session = Depends(get_db)) -> list[dict]:
+    clients = db.query(Client).filter(Client.archived.is_(False)).order_by(Client.created_at.asc()).all()
+    if not clients:
+        return []
+    client_ids = [client.id for client in clients]
+    latest_guides = db.query(
+        BrandGuide.client_id.label("client_id"),
+        func.max(BrandGuide.created_at).label("created_at"),
+    ).filter(BrandGuide.client_id.in_(client_ids)).group_by(BrandGuide.client_id).subquery()
+    guides = db.query(BrandGuide).join(
+        latest_guides,
+        (BrandGuide.client_id == latest_guides.c.client_id)
+        & (BrandGuide.created_at == latest_guides.c.created_at),
+    ).all()
+    guide_by_client = {guide.client_id: guide for guide in guides}
+    guide_ids = [guide.id for guide in guides]
+    rules_by_guide = dict(db.query(Rule.guide_id, func.count(Rule.id))
+                          .filter(Rule.guide_id.in_(guide_ids)).group_by(Rule.guide_id).all()) if guide_ids else {}
+    chunks_by_guide = dict(db.query(GuideChunk.guide_id, func.count(GuideChunk.id))
+                           .filter(GuideChunk.guide_id.in_(guide_ids)).group_by(GuideChunk.guide_id).all()) if guide_ids else {}
+    # Review scores are aggregated once for the whole client list; no workspace
+    # endpoint is called separately for each card.
+    review_scores = db.query(
+        Review.id.label("review_id"), Review.client_id.label("client_id"),
+        func.greatest(0, 100 - func.coalesce(func.sum(case(
+            (Suggestion.status == "pending", case((Suggestion.source == "code", 10), else_=5)),
+            else_=0,
+        )), 0)).label("score"),
+    ).outerjoin(Suggestion, Suggestion.review_id == Review.id) \
+     .filter(Review.client_id.in_(client_ids)).group_by(Review.id, Review.client_id).subquery()
+    review_summary = {client_id: (score, last_review) for client_id, score, last_review in
+                      db.query(review_scores.c.client_id, func.avg(review_scores.c.score), func.max(Review.created_at))
+                      .join(Review, Review.id == review_scores.c.review_id)
+                      .group_by(review_scores.c.client_id).all()}
+    result = []
+    for client in clients:
+        guide = guide_by_client.get(client.id)
+        result.append({
+            "id": client.id,
+            "name": client.name,
+            "industry": client.industry,
+            "brand_voice": client.brand_voice,
+            "created_at": client.created_at,
+            "guide_status": "Indexed" if guide and guide.status == "indexed" else "Pending",
+            "rules_count": rules_by_guide.get(guide.id, 0) if guide else 0,
+            "chunks_count": chunks_by_guide.get(guide.id, 0) if guide else 0,
+            "score": round(float(review_summary[client.id][0]), 2) if client.id in review_summary else None,
+            "last_review": review_summary.get(client.id, (None, None))[1],
+            "max_length": client.max_length,
+        })
+    return result
 
 
 @router.post("", response_model=ClientOut, status_code=status.HTTP_201_CREATED)

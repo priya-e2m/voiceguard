@@ -18,6 +18,12 @@ class ClientOut(BaseModel):
     industry: str
     brand_voice: str
     created_at: datetime
+    guide_status: str = "Pending"
+    rules_count: int = 0
+    chunks_count: int = 0
+    score: Optional[float] = None
+    last_review: Optional[datetime] = None
+    max_length: Optional[int] = None
 
 
 class ClientDetailOut(ClientOut):

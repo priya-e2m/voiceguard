@@ -24,6 +24,7 @@ The supplied `supabase_logs.csv` contains 100 rows. **92 rows (92%)** report `re
 - Moved Gemini startup self-check work to a background thread so it does not hold up API startup.
 - Added Alembic migration `0013_query_performance` for commonly filtered/sorted indexes, safe creation of the missing limiter table, and statement-cached `auth.uid()` calls in RLS policies.
 - Replaced `/data-revision`'s 12 separate whole-row hash queries with one statement that fingerprints only lightweight identity/status/update columns. The frontend now serializes revision polling, checks every 30 seconds, and does not trigger a full client-list fetch during the initial cache-cleanup check.
+- Changed the clients list to return guide status, rule/chunk counts and review summaries from a fixed set of batched queries. The frontend no longer makes three extra requests per client while loading the list.
 
 ## After: measurements still required
 
