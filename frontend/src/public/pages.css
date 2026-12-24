@@ -57,8 +57,7 @@
 .vgp-guest-benefits article>svg { margin-bottom:30px; }
 .vgp-guest-benefits h3 { margin:0 0 10px; font:400 22px/1.2 var(--font); }
 .vgp-client-loading { display:grid; gap:14px; padding:24px 0; color:var(--muted); }
-.vgp-client-loading span { display:block; height:66px; border:1px solid var(--line); background:linear-gradient(90deg,var(--surface) 25%,var(--panel) 50%,var(--surface) 75%); background-size:200% 100%; animation:vg-client-shimmer 1.5s ease-in-out infinite; }
-@keyframes vg-client-shimmer { to { background-position:-200% 0; } }
+.vgp-client-loading span { display:block; height:66px; border:1px solid var(--line); background:var(--panel); }
 .vgp-client-error,.vgp-client-empty { display:flex; align-items:center; flex-wrap:wrap; gap:14px; padding:24px 0; }
 .vgp-client-error p,.vgp-client-empty p { margin-right:auto; }
 .vgp-client-error>button { border:1px solid var(--line); background:transparent; padding:10px 16px; font:inherit; cursor:pointer; }

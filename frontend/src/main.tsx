@@ -82,6 +82,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./lib/queryKeys";
 import { UserQueryProvider, useQueryUserId } from "./lib/queryProvider";
 import { OfflineBanner } from "./components/OfflineBanner";
+import { TopProgressBar } from "./components/TopProgressBar";
+import { setLoadingSource } from "./lib/loadingBar";
+import geistLatinFont from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import spaceGroteskLatinFont from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
+
+for (const href of [geistLatinFont, spaceGroteskLatinFont]) {
+  if (document.querySelector(`link[rel="preload"][href="${href}"]`)) continue;
+  const preload = document.createElement("link");
+  preload.rel = "preload";
+  preload.as = "font";
+  preload.type = "font/woff2";
+  preload.crossOrigin = "anonymous";
+  preload.href = href;
+  document.head.append(preload);
+}
 type Snap = { text: string; items: Suggestion[] };
 function HighlightedDraft({
   text,
@@ -491,6 +506,7 @@ function App({user}:{user:User}) {
     setDraft(d);
     setClient(c);
     setPage("review");
+    setLoadingSource('review', 1);
     try {
       const r = await api.review(c, d);
       setReview(r);
@@ -505,6 +521,8 @@ function App({user}:{user:User}) {
       });
     } catch (err) {
       notify(err instanceof Error ? err.message : "Review failed");
+    } finally {
+      setLoadingSource('review', 0);
     }
   }
   async function rewriteDraft() {
@@ -513,6 +531,7 @@ function App({user}:{user:User}) {
     setCompareRewriteResult(null);
     setRewriteTab("Rewritten");
     setRewriteLoading(true);
+    setLoadingSource('rewrite', 1);
     try {
       setRewriteStep(0);
       await new Promise((r) => setTimeout(r, 350));
@@ -538,6 +557,7 @@ function App({user}:{user:User}) {
         );
       }
     } finally {
+      setLoadingSource('rewrite', 0);
       setTimeout(() => setRewriteLoading(false), 450);
     }
   }
@@ -701,7 +721,6 @@ function App({user}:{user:User}) {
         </div>
       </aside>
       <main className="main">
-        {clientsQuery.isFetching&&clients.length>0&&<div role="status" className="workspace-updating">Updating workspace…</div>}
         <header>
           <span className="crumb">
             <button type="button" className="crumb-link" onClick={() => navigate('/app/clients')}>Workspace</button>
@@ -1833,9 +1852,7 @@ function DemoRedirect({ slug }: { slug: string }) {
   if (missing) return <Navigate replace to="/app/clients" />;
   return id ? (
     <Navigate replace to={"/clients/" + id} />
-  ) : (
-    <p>Loading workspace…</p>
-  );
+  ) : <AuthPageSkeleton />;
 }
 function VoiceGuardRoutes() {
   const location=useLocation();
@@ -1878,9 +1895,25 @@ function VoiceGuardRoutes() {
   if(protectedRoute&&user)return <UserQueryProvider key={user.id} userId={user.id}><App user={user}/><Toast message={flash}/></UserQueryProvider>;
   return <><Public signedIn={!!user} onLogout={()=>void auth.logout()}/><Toast message={flash}/></>;
 }
+
+function LoadingRouteBridge() {
+  const location = useLocation();
+  const previousKey = React.useRef(location.key);
+  React.useEffect(() => {
+    if (previousKey.current === location.key) return;
+    previousKey.current = location.key;
+    setLoadingSource('router', 1);
+    const timer = window.setTimeout(() => setLoadingSource('router', 0), 0);
+    return () => { window.clearTimeout(timer); setLoadingSource('router', 0); };
+  }, [location.key]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>
+      <LoadingRouteBridge />
+      <TopProgressBar />
       <OfflineBanner />
       <ErrorBoundary>
         <Routes>

@@ -274,7 +274,6 @@ export function ClientWorkspaceView({
 
           {/* Guide sections / chunks list with embedding_status & search filter */}
           <div className="guidebox" style={{ padding: 16 }}>
-            {chunksLoading&&loadedGuideId===guideId&&<span className="sub" role="status">Updating guide sections…</span>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <strong style={{ fontSize: 14 }}>Guide sections ({filteredChunks.length})</strong>
               <div style={{ position: 'relative', minWidth: 220 }}>

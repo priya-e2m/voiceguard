@@ -23,7 +23,6 @@ export function InsightsPanel({ stats, loading, error, onRetry }: InsightsPanelP
 
   return (
     <div className="insights-panel" aria-busy={loading || undefined}>
-      {loading && <span className="sub" role="status">Updating insights…</span>}
       <div className="insights-kpis">
         <div className="kpi-card">
           <span>Average Score</span>

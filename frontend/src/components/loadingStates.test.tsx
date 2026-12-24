@@ -22,16 +22,16 @@ const event: ActivityEvent = {
 };
 const noOp = () => undefined;
 
-it('shows a delayed draft skeleton only for the first fetch', async () => {
+it('shows a static draft skeleton only for the first fetch', async () => {
   vi.useFakeTimers();
   const { rerender } = render(<DraftsTable drafts={[]} loading onOpen={noOp} onCreate={noOp} onArchive={noOp} onUnarchive={noOp} />);
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(document.querySelector('.vg-skeleton')).not.toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(150); });
-  expect(screen.getByRole('status').textContent).toContain('Loading');
+  expect(document.querySelector('.vg-skeleton')).not.toBeNull();
   rerender(<DraftsTable drafts={[draft]} loading hasLoaded onOpen={noOp} onCreate={noOp} onArchive={noOp} onUnarchive={noOp} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
   expect(screen.getByText('Launch email')).toBeTruthy();
-  expect(screen.getByRole('status').textContent).toContain('Updating drafts');
+  expect(screen.queryByRole('status')).toBeNull();
   expect(document.querySelector('.vg-skeleton')).toBeNull();
 });
 
@@ -49,7 +49,7 @@ it('shows draft empty and retryable error states', () => {
 it('keeps activity content visible during a background refresh', () => {
   render(<ActivityTimeline events={[event]} loading hasLoaded onSelectDraft={noOp} />);
   expect(screen.getByText(/created a draft/)).toBeTruthy();
-  expect(screen.getByRole('status').textContent).toContain('Updating activity');
+  expect(screen.queryByRole('status')).toBeNull();
   expect(document.querySelector('.vg-skeleton')).toBeNull();
 });
 
@@ -57,7 +57,7 @@ it('shows activity skeleton, empty state, and retryable error state', async () =
   vi.useFakeTimers();
   const { rerender } = render(<ActivityTimeline events={[]} loading />);
   await act(async () => { await vi.advanceTimersByTimeAsync(150); });
-  expect(screen.getByRole('status').textContent).toContain('Loading');
+  expect(document.querySelector('.vg-skeleton')).not.toBeNull();
   rerender(<ActivityTimeline events={[]} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
   expect(screen.getByText('No activity yet')).toBeTruthy();

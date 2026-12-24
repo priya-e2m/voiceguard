@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { dehydrate } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { queryKeys } from "./queryKeys";
 import {
   APP_CACHE_BUSTER,
@@ -8,11 +9,22 @@ import {
   createQueryPersistence,
 } from "./queryClient";
 import { clearAllUserPersistedCaches, shouldPersistQuery } from "./queryPersister";
+import { setLoadingSource } from "./loadingBar";
 
 const QueryUserContext = createContext<string | null>(null);
 type UserQueryProviderProps = { userId: string; children: ReactNode };
 type ActiveCache = ReturnType<typeof createUserCache>;
 const activeCaches = new Map<string, ActiveCache>();
+
+function QueryLoadingBridge() {
+  const fetching = useIsFetching();
+  const mutating = useIsMutating();
+  useEffect(() => {
+    setLoadingSource('tanstack', fetching + mutating ? 1 : 0);
+  }, [fetching, mutating]);
+  useEffect(() => () => setLoadingSource('tanstack', 0), []);
+  return null;
+}
 
 function createUserCache(userId: string) {
   return { userId, client: createQueryClient(), ...createQueryPersistence(userId) };
@@ -50,6 +62,7 @@ export function UserQueryProvider({ userId, children }: UserQueryProviderProps) 
           dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
         }}
       >
+        <QueryLoadingBridge />
         {children}
       </PersistQueryClientProvider>
     </QueryUserContext.Provider>

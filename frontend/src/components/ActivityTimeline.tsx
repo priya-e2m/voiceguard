@@ -58,8 +58,6 @@ export function ActivityTimeline({ events, loading, hasLoaded = false, error, on
   if (!events.length) {
     return (
       <div className="empty-state">
-        {loading && <span role="status">Updating activity…</span>}
-        {error && hasLoaded && <span role="status">Could not refresh activity. Showing saved results.</span>}
         <b>No activity yet</b>
         <span>Draft edits, reviews, and version restores will appear here.</span>
       </div>
@@ -68,8 +66,6 @@ export function ActivityTimeline({ events, loading, hasLoaded = false, error, on
 
   return (
     <div className="activity-timeline" aria-busy={loading || undefined}>
-      {loading && <span className="sub" role="status">Updating activity…</span>}
-      {error && <span className="sub" role="status">Could not refresh activity. Showing saved results.</span>}
       {events.map((ev) => (
         <div key={ev.id} className="activity-item">
           <div className="activity-icon">{eventIcon(ev.type)}</div>

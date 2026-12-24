@@ -198,9 +198,9 @@ header{background:rgba(255,255,255,.9);border-bottom:1px solid #eceaf2}
 .primary:hover:not(:disabled){background:#27272a}
 .accept,.primary.rewrite-action{background:#7c3aed;color:#ffffff;border-radius:8px;border:0}
 .accept:hover,.primary.rewrite-action:hover:not(:disabled){background:#6d28d9}
-.ai-mark{background:rgba(124,58,237,.14);border-bottom:2px solid #7c3aed;border-radius:3px}
-.code-mark{background:rgba(217,119,6,.14);border-bottom:2px solid #d97706;border-radius:3px}
-.accepted-mark{background:rgba(5,150,105,.12);border-bottom:2px solid #059669;border-radius:3px}
+.ai-mark{background:rgba(124,58,237,.14)}
+.code-mark{background:rgba(217,119,6,.14)}
+.accepted-mark{background:rgba(5,150,105,.12)}
 .suggestions{background:#ffffff;border:1px solid #eceaf2;border-radius:12px;box-shadow:0 4px 24px rgba(24,24,32,.04)}
 .suggestion{border:1px solid #eceaf2;border-radius:10px}
 .suggestion:hover{border-color:#ddd6fe}
@@ -219,7 +219,7 @@ body{background:#ffffff;color:#18181b;font-family:'Inter',system-ui,-apple-syste
 .primary.rewrite-action{background:#e11d48;color:#ffffff}
 .primary.rewrite-action:hover:not(:disabled){background:#be123c}
 .ai.tag{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
-.ai-mark{background:rgba(225,29,72,.12);border-bottom:2px solid #e11d48}
+.ai-mark{background:rgba(225,29,72,.12)}
 .score-chip b{color:#047857}
 
 /* Dribbble SaaS Sidebar Polish */

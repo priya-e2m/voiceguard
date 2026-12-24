@@ -213,8 +213,6 @@ export function DraftsTable({
           </table>
         </div>
       ))}
-      {loading && drafts.length > 0 && <span className="sub" role="status">Updating drafts…</span>}
-      {error && hasLoaded && <span className="sub" role="status">Could not refresh drafts. Showing saved results.</span>}
     </div>
   );
 }

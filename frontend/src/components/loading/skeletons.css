@@ -49,6 +49,7 @@
 .vg-skeleton-ingestion-step { display: grid; grid-template-columns: 32px minmax(100px, 1fr) minmax(64px, auto) minmax(40px, auto); align-items: center; gap: 12px; min-height: 53px; padding: 7px 0; border-bottom: 1px solid var(--edge, #ddd); }
 .vg-skeleton-ingestion-step > span:first-child { border-radius: 50%; }
 .vg-skeleton-simple-list > div, .vg-skeleton-history > div, .vg-skeleton-settings > div { display: flex; align-items: center; gap: 14px; min-height: 62px; border-bottom: 1px solid var(--edge, #ddd); }
+.vg-skeleton-settings > div { min-height: 78px; padding: 8px; }
 .vg-skeleton-simple-list > div > span, .vg-skeleton-history > div > span, .vg-skeleton-settings > div > span, .vg-skeleton-version-drawer > div > span { display: flex; flex: 1; flex-direction: column; gap: 7px; }
 .vg-skeleton-chunks > div { display: flex; flex-direction: column; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--edge, #ddd); }
 .vg-skeleton-chunks .vg-skeleton-lines { gap: 6px; }

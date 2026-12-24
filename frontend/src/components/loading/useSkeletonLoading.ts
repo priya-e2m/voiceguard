@@ -6,15 +6,15 @@ export interface SkeletonLoadingOptions {
   timeoutMs?: number;
 }
 
-/** Delays the first skeleton, keeps a shown skeleton stable, and exposes a timeout for error UI. */
+/** Keeps an initial skeleton stable and exposes a timeout for reserved error UI. */
 export function useSkeletonLoading(isLoading: boolean, {
-  delayMs = 150,
+  delayMs = 0,
   minVisibleMs = 300,
-  timeoutMs = 15_000,
+  timeoutMs = 30_000,
 }: SkeletonLoadingOptions = {}) {
-  const [showSkeleton, setShowSkeleton] = useState(false);
+  const [showSkeleton, setShowSkeleton] = useState(() => isLoading && delayMs === 0);
   const [timedOut, setTimedOut] = useState(false);
-  const shownAt = useRef<number | null>(null);
+  const shownAt = useRef<number | null>(isLoading && delayMs === 0 ? Date.now() : null);
 
   useEffect(() => {
     if (!isLoading) {

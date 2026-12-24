@@ -139,9 +139,11 @@ export function IngestionTracker({ ingestion, loading, onRetryStep, onRetry }: I
         <div
           style={{
             height: '100%',
-            width: `${Math.min(100, Math.max(0, ingestion.progress))}%`,
+            width: '100%',
+            transform: `scaleX(${Math.min(100, Math.max(0, ingestion.progress)) / 100})`,
+            transformOrigin: 'left center',
             background: ingestion.status === 'failed' ? '#dc2626' : isDone ? '#16a34a' : '#2563eb',
-            transition: 'width 250ms ease',
+            transition: 'transform 250ms ease',
           }}
         />
       </div>

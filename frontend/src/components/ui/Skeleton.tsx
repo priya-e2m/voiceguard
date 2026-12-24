@@ -9,7 +9,7 @@ export interface SkeletonProps {
   style?: CSSProperties;
 }
 
-/** A decorative loading block. Put it inside a SkeletonRegion to announce loading accessibly. */
+/** A decorative loading block. The global progress bar announces request activity. */
 export function Skeleton({ className = '', width, height, style }: SkeletonProps) {
   return (
     <span
@@ -23,7 +23,6 @@ export function Skeleton({ className = '', width, height, style }: SkeletonProps
 export function SkeletonRegion({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <div className={`vg-skeleton-region ${className}`.trim()} aria-busy="true">
-      <span className="vg-sr-only" role="status">Loading…</span>
       {children}
     </div>
   );

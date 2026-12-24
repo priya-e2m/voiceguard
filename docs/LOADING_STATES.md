@@ -1,41 +1,30 @@
-# Loading states and cached data
+# Loading states and layout stability
 
-## Implemented
+## What changed
 
-- The shared skeleton primitive uses the existing theme surface and radius tokens. Its shimmer stops for reduced-motion preferences. Skeleton shapes are decorative, and each loading region announces its busy state.
-- A loading hook delays skeleton display by 150 ms, keeps a displayed skeleton visible for 300 ms, and reports a timeout after 15 seconds.
-- The auth session check, client dashboard, workspace draft list, activity feed, insights, guide section list, editor, review history, guide ingestion tracker, client sidebar draft list, and Manage clients view use first-load skeletons.
-- Drafts and activity keep already loaded rows visible during refreshes. They show a small updating message and provide retryable errors when the first request fails.
-- Empty states remain separate from loading and error states.
-- Main client directory and workspace statistics use TanStack Query. The directory is stored without brand voice text. Workspace statistics contain aggregate counts and scores. Draft, activity, and review queries are user scoped and remain in memory only.
-- An offline banner appears when the browser loses its network connection.
-- Query keys are scoped to the signed-in user. The app version is the persistence buster. Cache data is cleared on logout and account deletion, and deleted client keys are removed.
-- IndexedDB storage falls back to a per-tab memory store when browser storage is unavailable.
+- Added one fixed 3px progress bar at the app root. It waits 150 ms before appearing, supports overlapping requests, shows a slow-request message after 5 seconds, and ends with a 30 second safety timeout. Completed and failed requests are announced accessibly; errors color the bar red. Reduced-motion users get a static-width, opacity-only indicator.
+- Connected the bar to API/auth calls, TanStack Query, route changes, long review and rewrite actions, and ingestion status.
+- Removed in-flow “Updating…” labels and skeleton shimmer. Existing content now stays in place while background refreshes run, and skeletons render immediately for initially loading screens.
+- Reserved space for save status and small metric labels, removed entrance animations that changed layout, and made settings notifications fixed overlays.
+- Added font preloads for the two local variable fonts to reduce the fallback-font interval.
+- Added a build-time guard for the global progress bar and flat skeleton styles.
 
-## Cache policy
+## Layout shift measurements
 
-| Query | In-memory cache | Persisted |
-| --- | --- | --- |
-| Client directory metadata | Yes | Yes, user-scoped |
-| Workspace aggregate stats | Yes | Yes, user-scoped |
-| Drafts and editor data | Yes | No |
-| Activity descriptions | Yes | No |
-| Review history and suggestions | Yes | No |
-| Ingestion progress and rate-limit state | No persistence | No |
+The repository does not have a browser automation dependency installed. Playwright installation was rejected by the command approval gate, so these route-level CLS measurements have not been collected. The table is intentionally left unmeasured rather than reporting estimates as results.
 
-Persistence is opt-in through TanStack Query metadata. Keys containing auth, token, session, draft, editor, ingestion, rate-limit, review, or history are excluded even if marked for persistence.
+| Route / view | CLS before | CLS after | Status |
+| --- | ---: | ---: | --- |
+| Home / landing | Not measured | Not measured | Browser measurement unavailable |
+| Client list | Not measured | Not measured | Browser measurement unavailable |
+| Client workspace | Not measured | Not measured | Browser measurement unavailable |
+| Draft review / rewrite | Not measured | Not measured | Browser measurement unavailable |
+| Review history / detail | Not measured | Not measured | Browser measurement unavailable |
+| Settings | Not measured | Not measured | Browser measurement unavailable |
+| Login / recovery | Not measured | Not measured | Browser measurement unavailable |
 
-The current persisted keys are `queryKeys.clients(userId)` and `queryKeys.workspaceStats(userId, clientId)`. The query key factory also defines user-scoped keys for client details, drafts, draft versions, rules, guides, activity, and review history.
+Unit tests cover progress-bar timing, overlapping requests, error state, slow-request feedback, and timeout behavior. The build guard checks the fixed progress-bar and non-shimmer skeleton CSS. These checks do not replace real-browser CLS measurements.
 
-## Remaining work
+## Remaining measurement work
 
-- Rules tables and version drawers have skeleton components, but those shapes are not yet wired into their pages. Score rings are present in the component library for future use.
-- Workspace header and tabs are not currently replaced by skeletons. The editor uses a page skeleton during its draft request.
-- Route-level lazy loading, Suspense page fallbacks, route prefetching, and disabling network actions while offline are not implemented.
-- Optimistic updates and per-button progress indicators for all mutations still need a pass.
-- Automated tests cover cache namespaces, clearing one user's cache, memory fallback, safe-query filtering, draft and activity first-load states, background refresh display, empty states, and retryable errors. They do not cover every page, auth transitions, accessibility announcements, or reduced motion.
-- Lighthouse layout-shift measurements and the Slow 3G browser walkthrough have not been recorded.
-
-## Verification
-
-The frontend production build and test suite pass (35 tests). The production build reports existing Zod annotation warnings and a JavaScript bundle size warning above 500 kB.
+Run each route in a real browser with a fresh navigation and collect `PerformanceObserver` layout-shift entries, excluding shifts with `hadRecentInput`. Compare cold-load and in-app navigation values, including narrow and wide viewports and reduced-motion mode. Skeletons whose final row count depends on server data can still differ in height from the loaded content; those views need route-specific browser measurements and, if needed, fixed minimum heights.

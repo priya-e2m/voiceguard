@@ -1,4 +1,4 @@
-import { CheckCircle2, CloudOff, Loader2 } from 'lucide-react';
+import { CheckCircle2, CloudOff } from 'lucide-react';
 import type { SaveStatus } from '../hooks/useAutosave';
 
 interface SaveIndicatorProps {
@@ -8,11 +8,7 @@ interface SaveIndicatorProps {
 
 export function SaveIndicator({ status, lastSavedAt }: SaveIndicatorProps) {
   if (status === 'saving') {
-    return (
-      <span className="save-indicator saving">
-        <Loader2 size={12} className="spin" /> Saving…
-      </span>
-    );
+    return <span className="save-indicator saving" aria-hidden="true" />;
   }
   if (status === 'dirty') {
     return <span className="save-indicator dirty">Unsaved changes</span>;

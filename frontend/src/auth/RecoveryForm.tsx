@@ -3,6 +3,7 @@ import {Link,useLocation} from 'react-router-dom';
 import {supabase} from './provider';
 import {ActionButton} from '../public/Common';
 import {FormField,TextInput} from '../components/FormControls';
+import {trackLoading} from '../lib/loadingBar';
 
 export function RecoveryForm({reset}:{reset:boolean}){
  const {search,hash}=useLocation();
@@ -17,8 +18,11 @@ export function RecoveryForm({reset}:{reset:boolean}){
   if(!reset&&!/^\S+@\S+\.\S+$/.test(email)){F('Enter a valid email address.');return;}
   B(true);
   try{
-   const {error}=reset?await supabase.auth.updateUser({password}):
-    await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:location.origin+'/reset-password'});
+   const result=await trackLoading(async()=>{
+    if(reset)return supabase.auth.updateUser({password});
+    return supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:location.origin+'/reset-password'});
+   });
+   const {error}=result;
    if(error)throw Error(error.status===429?'Too many attempts. Please try again later.':error.message);
    D(true);
   }catch(e){F(e instanceof Error?e.message:'Request failed. Please try again.');}

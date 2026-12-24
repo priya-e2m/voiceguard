@@ -30,12 +30,13 @@ export interface DataApi {
  getGuideChunks(c:string,g:string):Promise<GuideChunk[]>; testRetrieval(c:string,q:string):Promise<RetrievalMatch[]>;
 }
 import {invalidate} from './live';
+import {trackLoading} from '../lib/loadingBar';
 const mutations = new Set(['beginSetup','addClient','uploadGuide','review','reviewDraft','rewrite','finalize','updateSuggestion','createDraft','updateDraft','archiveDraft','unarchiveDraft','restoreVersion','retryIngestion']);
 export const api:DataApi = new Proxy(httpApi, {
  get(target,key,receiver){
   const value=Reflect.get(target,key,receiver);
   if(typeof value!=='function')return value;
-  return (...args:unknown[])=>Promise.resolve(value.apply(target,args)).then(result=>{if(mutations.has(String(key)))invalidate();return result;});
+  return (...args:unknown[])=>trackLoading(()=>Promise.resolve(value.apply(target,args)).then(result=>{if(mutations.has(String(key)))invalidate();return result;}));
  }
 });
 

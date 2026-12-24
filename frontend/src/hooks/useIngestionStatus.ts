@@ -1,12 +1,18 @@
 import {useRevision} from '../services/live';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type IngestionStatus, type IngestionStepKey } from '../services/api';
+import { setLoadingSource } from '../lib/loadingBar';
 
 export function useIngestionStatus(clientId: string, guideId: string | null) {
   const revision=useRevision();
   const [ingestion, setIngestion] = useState<IngestionStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoadingSource('ingestion', ingestion?.status === 'processing' ? 1 : 0);
+  }, [ingestion?.status]);
+  useEffect(() => () => setLoadingSource('ingestion', 0), []);
 
   const fetchStatus = useCallback(async () => {
     if (!clientId || !guideId) return;

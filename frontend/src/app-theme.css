@@ -1,9 +1,9 @@
 .dark .app{--paper:#121212;--surface:#191919;--ink:#fafafa;--panel:#242424;--line:#292929;--edge:#414141;--keyline:#777;--muted:#bbb;--quiet:#bdbdbd;--subtle:#303030;--accepted:#7be6ad;--code:#ffd08a;--ai:#d9baff;color-scheme:dark}
-.app{background:var(--paper);color:var(--ink);font:400 14px/1.5 var(--font);letter-spacing:-.025em}
+.app{background:var(--paper);color:var(--ink);font:400 14px/1.5 var(--font);letter-spacing:-.025em;min-height:100dvh}
 .app .main{background:var(--paper);width:calc(100% - 244px);min-width:0;margin-left:244px}
 .app .main>header{background:var(--paper);height:68px;padding:0 36px;border-bottom:1px solid var(--edge);color:var(--muted)}
 .app :is(.crumb,.crumb span,.header-right,.sub,.sidebottom small,.last-review,.client-name small,.metric){color:var(--muted)}
-.app .content{max-width:1224px;padding:44px 36px;animation:vg-in .6s var(--reveal)}
+.app .content{max-width:1224px;padding:44px 36px}
 .app :is(h1,h2,h3,.brand,.client-name b,.metric b){font-family:var(--font);color:var(--ink);font-weight:500;letter-spacing:-.03em}
 .app .title-row h1{font:400 var(--heading)/1.1 var(--font);letter-spacing:-.04em;margin:8px 0 10px}
 .app :is(.eyebrow,.navlabel,.tree-toggle,th,.panehead>b){text-transform:uppercase;color:var(--muted);font:500 11px/1.35 var(--font);letter-spacing:.055em}
