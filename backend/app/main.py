@@ -96,9 +96,26 @@ async def http_error(request, exc):
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled API error on %s %s", request.method, request.url.path)
+    origin = request.headers.get("origin")
+    allowed_origins = [
+        value.strip()
+        for value in os.getenv("FRONTEND_ORIGINS", settings.cors_origins).split(",")
+        if value.strip() and value.strip() != "*"
+    ]
+    headers = {}
+    if origin and origin in allowed_origins:
+        # ServerErrorMiddleware creates unhandled 500 responses outside the
+        # normal CORSMiddleware stack, so echo the configured origin here too.
+        headers = {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+        }
     return JSONResponse(
         status_code=500,
         content={"error": "internal_server_error"},
+        headers=headers,
     )
 
 
