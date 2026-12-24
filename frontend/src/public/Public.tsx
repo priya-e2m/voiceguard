@@ -7,7 +7,7 @@ import { Sections } from './Sections'
 import { AboutPage, ClientsPage, ContactPage, NotFoundPage } from './Pages'
 import { api, type Client } from '../services/api'
 
-function Home({signedIn}:{signedIn:boolean}){
+function Home({signedIn,clients,loading,error,onRetry}:{signedIn:boolean;clients:Client[];loading:boolean;error:string;onRetry:()=>void}){
   return <>
     <section className="vg-frame vg-hero">
       <h1><span>VOICEGUARD®</span><br/>{['Every','word,','on brand.'].map((word,i)=><span key={word} style={{animationDelay:i*50+'ms'}}>{word}{i<2?' ':''}</span>)}</h1>
@@ -19,7 +19,7 @@ function Home({signedIn}:{signedIn:boolean}){
     <div className="vg-band"/>
     <div className="vg-meta vg-frame"><span>Brand content reviewer</span><span>Remote-first</span><Clock/></div>
     <div className="vg-band"/>
-    <Sections/>
+    <Sections signedIn={signedIn} clients={clients} loading={loading} error={error} onRetry={onRetry}/>
   </>
 }
 
@@ -39,7 +39,7 @@ export function Public({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()
   },[key,hash])
   useEffect(()=>{
     let active=true
-    if(pathname!=='/clients'||!signedIn){setClients([]);setClientsLoading(false);setClientsError('');return ()=>{active=false}}
+    if((pathname!=='/clients'&&pathname!=='/')||!signedIn){setClients([]);setClientsLoading(false);setClientsError('');return ()=>{active=false}}
     setClientsLoading(true);setClientsError('')
     void api.clients().then(rows=>{if(active)setClients(rows)}).catch(error=>{
       if(active)setClientsError(error instanceof Error?error.message:'Could not load your clients.')
@@ -48,7 +48,7 @@ export function Public({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()
   },[pathname,signedIn,clientRetry])
   const Page=({'/about':AboutPage,'/contact':ContactPage} as Record<string,()=>React.ReactNode>)[pathname]??NotFoundPage
   return <div className="vg-public">
-    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}>{pathname==='/'?<Home signedIn={signedIn}/>:pathname==='/clients'?<ClientsPage signedIn={signedIn} clients={clients} loading={clientsLoading} error={clientsError} onRetry={()=>setClientRetry(value=>value+1)}/>:<Page/>}</main>
+    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}>{pathname==='/'?<Home signedIn={signedIn} clients={clients} loading={clientsLoading} error={clientsError} onRetry={()=>setClientRetry(value=>value+1)}/>:pathname==='/clients'?<ClientsPage signedIn={signedIn} clients={clients} loading={clientsLoading} error={clientsError} onRetry={()=>setClientRetry(value=>value+1)}/>:<Page/>}</main>
     <div className="vg-band"/><Footer/>
   </div>
 }

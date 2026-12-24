@@ -17,6 +17,13 @@
 .vgs-client>span:not(.vgs-preview),.vgs-item small{font-size:15px;color:#636363}
 .vgs-client:is(:focus-visible,:hover){background:#f4f4f4}
 .vgs-client:is(:focus-visible,:hover) strong{transform:translateX(6px)}
+.vgs-clients-guest,.vgs-clients-empty{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px 8px;border-top:1px solid #ddd}
+.vgs-clients-guest strong{display:block;font-size:24px;font-weight:400;letter-spacing:-.03em}
+.vgs-clients-guest p,.vgs-clients-empty p{margin-top:8px;color:#636363}
+.vgs-clients-empty>button{border:1px solid #ddd;background:transparent;color:inherit;padding:10px 16px;font:inherit;cursor:pointer}
+.vgs-clients-loading{display:grid;gap:12px;padding:16px 0;color:#636363}
+.vgs-clients-loading span{height:64px;border:1px solid #ddd;background:linear-gradient(90deg,#fafafa 25%,#eee 50%,#fafafa 75%);background-size:200% 100%;animation:vgs-client-shimmer 1.5s ease-in-out infinite}
+@keyframes vgs-client-shimmer{to{background-position:-200% 0}}
 .vgs-preview{position:absolute;pointer-events:none;left:52%;width:205px;opacity:0;transform:translateY(10px) scale(.95);transition:opacity .3s,transform .4s cubic-bezier(.17,.7,.21,1);overflow:hidden}
 .vgs-preview svg{display:block;width:100%}
 .vgs-glownest{background:#f4e3d8;color:#955631}
@@ -80,6 +87,7 @@
   .vgs-stat dd{font-size:34px}
   .vgs-stat dt{font-size:14px}
   .vgs-head{align-items:stretch;flex-direction:column;margin-bottom:24px}
+  .vgs-clients-guest,.vgs-clients-empty{align-items:flex-start;flex-direction:column}
   .vgs-preview{display:none}
   .vgs-client{gap:12px;padding:22px 0}
   .vgs-client strong,.vgs-item button,.vgs-block .vgs-manifesto{font-size:20px}
@@ -98,6 +106,7 @@
   .vgs-paper{padding:14px;width:94%}
   .vgs-quotes figure+figure{border-left:none;border-top:1px solid #efefef}
 }
+@media(prefers-reduced-motion:reduce){.vgs-clients-loading span{animation:none}}
 @media(prefers-reduced-motion:reduce){
   .vgs-sections *{transition:none!important}
   .vgs-manifesto span{opacity:1!important}

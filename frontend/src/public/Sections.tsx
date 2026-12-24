@@ -245,18 +245,20 @@ const questions = [
   ],
 ];
 
-export function Sections() {
- const clients:Client[]=[];
+export function Sections({signedIn,clients,loading,error,onRetry}:{signedIn:boolean;clients:Client[];loading:boolean;error:string;onRetry:()=>void}) {
   return (
     <div className="vgs-sections">
       <section className="vg-frame vgs-block" id="clients">
         <div className="vgs-head">
           <h2>Clients</h2>
-          <Button secondary to="/review">
-            Open workspace
+          <Button secondary to={signedIn?'/app/clients':'/login'}>
+            {signedIn?'Manage clients':'Sign in'}
           </Button>
         </div>
-        {clients?.length===0 && <p>Sign in to view your client workspaces.</p>}{clients?.map((client) => (
+        {!signedIn ? <div className="vgs-clients-guest">
+          <div><strong>Your client voices, all in one place.</strong><p>Keep every brand guide and draft review organized in its own workspace.</p></div>
+          <Button to="/login">Sign in to see your clients</Button>
+        </div> : loading ? <div className="vgs-clients-loading" role="status" aria-busy="true"><span/><span/><span/>Loading client workspaces…</div> : error ? <div className="vgs-clients-empty" role="alert"><p>Could not load your clients.</p><button type="button" onClick={onRetry}>Retry</button></div> : clients.length===0 ? <div className="vgs-clients-empty"><p>You haven’t added a client yet.</p><Button to="/app/clients">Create your first client</Button></div> : clients.map((client) => (
           <ListRow key={client.id} client={client}/>
         ))}
       </section>
