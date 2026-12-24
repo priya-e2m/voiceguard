@@ -166,6 +166,7 @@ function App({user}:{user:User}) {
   const [selectedHistory, setSelectedHistory] = React.useState<Review | null>(
     null,
   );
+  const loadedHistoryRoute = React.useRef<string | null>(null);
   const revision=useRevision();
   const queryUserId=useQueryUserId();
   const queryClient=useQueryClient();
@@ -290,6 +291,7 @@ function App({user}:{user:User}) {
   },[clients,clientsLoaded,loc.pathname,navigate]);
   React.useEffect(() => {
     const p = loc.pathname;
+    if (!p.startsWith("/history/")) loadedHistoryRoute.current = null;
     const draftMatch = p.match(/^\/clients\/([^/]+)\/drafts\/([^/]+)$/);
     const clientMatch = p.match(/^\/clients\/([^/]+)$/);
     if (draftMatch) {
@@ -308,18 +310,21 @@ function App({user}:{user:User}) {
       const id = decodeURIComponent(p.slice("/history/".length));
       const found = history.find((h) => h.id === id);
       if (found) {
-        setSelectedHistory(found);
+        if (loadedHistoryRoute.current !== id) {
+          loadedHistoryRoute.current = id;
+          setSelectedHistory(found);
+          const currentDraft = found.final_draft || found.original_draft;
+          setDraft(currentDraft);
+          setReview(found);
+          setEngine(createSuggestionEngine(currentDraft, found.suggestions));
+          setUndo([]);
+          setRedo([]);
+          setFocusId(found.suggestions.find((suggestion) => suggestion.status === "pending")?.id || "");
+        }
         const matchingClient = clients.find(
           (c) => c.id.replace(/^client_/, "") === found.client_id.replace(/^client_/, ""),
         );
         if (matchingClient) setClient(matchingClient.id);
-        const currentDraft = found.final_draft || found.original_draft;
-        setDraft(currentDraft);
-        setReview(found);
-        setEngine(createSuggestionEngine(currentDraft, found.suggestions));
-        setUndo([]);
-        setRedo([]);
-        setFocusId(found.suggestions.find((suggestion) => suggestion.status === "pending")?.id || "");
         setPage("review");
       } else {
         setPage("detail");
@@ -538,6 +543,18 @@ function App({user}:{user:User}) {
       notify(err instanceof Error ? err.message : "Review failed");
     } finally {
       setLoadingSource('review', 0);
+    }
+  }
+  async function saveFinalDraft() {
+    if (!review || !draft.trim()) return;
+    try {
+      const saved = await api.finalize(review.id, draft);
+      setReview((current) => current?.id === saved.id
+        ? { ...saved, score: current.score }
+        : current);
+      notify("Final draft saved · View in history");
+    } catch (error) {
+      notify(`Could not save final draft: ${error instanceof Error ? error.message : "Please try again."}`);
     }
   }
   async function rewriteDraft() {
@@ -1604,11 +1621,8 @@ function App({user}:{user:User}) {
                       <Copy size={13} /> Copy
                     </button>
                     <button
-                      onClick={() => {
-                        if (review) {
-                          notify("Final draft saved · View in history");
-                        }
-                      }}
+                      onClick={() => void saveFinalDraft()}
+                      disabled={!review || !draft.trim()}
                     >
                       Save final draft
                     </button>
