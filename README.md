@@ -8,6 +8,7 @@ VoiceGuard helps writers review drafts against each client's brand guidelines. I
 - Review drafts for terminology, tone, claims, and explicit brand rules.
 - Accept, dismiss, or edit suggestions and save the final draft.
 - Browse draft versions, reviews, and client activity.
+- Ask a per-client Brand Assistant to draft or refine content from the active brand guide, inspect its verification report, and use a final answer in a draft.
 - Sign in with Supabase Auth to access your own workspace.
 
 ## Architecture
@@ -64,6 +65,8 @@ Keep `.env` private. Never commit database passwords, API secrets, or service-ro
 | `GEMINI_API_KEY` | Backend Gemini API key |
 | `LLM_MODEL`, `LLM_MODEL_FALLBACK` | Primary and fallback generation models |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIM` | Embedding model and dimension; the database expects 768 |
+| `ASSISTANT_AI_REVIEW` | `on` (default) runs Gemini tone checks; `off` returns code-only verification |
+| `ASSISTANT_RATE_PER_MINUTE`, `ASSISTANT_RATE_PER_DAY` | Per-user Brand Assistant request limits |
 | `VITE_API_URL` | Public backend URL baked into the frontend build |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Public Supabase settings for standalone frontend builds |
 

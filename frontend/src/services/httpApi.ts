@@ -1,4 +1,4 @@
-import type { DataApi } from './api';
+import type { ChatMessage, ChatProgress, ChatSession, DataApi } from './api';
 import { diffText } from '../lib/diff';
 import {authorizedFetch} from '../auth/provider';
 import {limited} from './rateLimit';
@@ -22,6 +22,7 @@ async function request<T = any>(path: string, method = 'GET', body?: unknown): P
 }
 const cp = (id:string) => '/clients/' + encodeURIComponent(id);
 const dp = (c:string,d:string) => cp(c) + '/drafts/' + encodeURIComponent(d);
+const chatp = (c:string) => cp(c) + '/chat';
 const score = (r:any) => Math.max(0,100-(r.suggestions||[]).reduce((n:number,s:any)=>n+(s.source==='code'?10:5),0));
 function reviewMap(r:any) { return {...r, final_draft:r.final_draft ?? r.original_draft, score:score(r),warnings:r.warnings || []}; }
 function draftMap(d:any) {
@@ -66,6 +67,14 @@ export const httpApi: DataApi = {
       diff:diffText(draft,r.rewritten_text)};},
   async finalize(id,final_draft){return reviewMap(await request('/reviews/'+id+'/finalize','PATCH',{final_draft}));},
   async updateSuggestion(id,status){return request('/suggestions/'+id,'PATCH',{status});},
+  async chatSessions(clientId,limit=30,offset=0){return request<ChatSession[]>(chatp(clientId)+`/sessions?limit=${limit}&offset=${offset}`);},
+  async createChatSession(clientId,title){return request<ChatSession>(chatp(clientId)+'/sessions','POST',{title});},
+  async chatMessages(clientId,sessionId,limit=50,offset=0){return request<ChatMessage[]>(chatp(clientId)+`/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}&offset=${offset}`);},
+  async sendChatMessage(clientId,sessionId,content,channel){return request<ChatMessage>(chatp(clientId)+`/sessions/${encodeURIComponent(sessionId)}/messages`,'POST',{content,channel});},
+  async chatProgress(clientId,sessionId){return request<ChatProgress>(chatp(clientId)+`/sessions/${encodeURIComponent(sessionId)}/progress`);},
+  async deleteChatSession(clientId,sessionId){return request<void>(chatp(clientId)+`/sessions/${encodeURIComponent(sessionId)}`,'DELETE');},
+  async useAssistantInDraft(clientId,messageId,options){return request(chatp(clientId)+`/messages/${encodeURIComponent(messageId)}/use-in-draft`,'POST',options);},
+  async assistantFeedback(clientId,messageId,feedback){return request<ChatMessage>(chatp(clientId)+`/messages/${encodeURIComponent(messageId)}/feedback`,'PATCH',{feedback});},
   async workspaceStats(c){const s:any=await request(cp(c)+'/workspace');return {client_id:c,total_drafts:s.active_drafts,active_drafts:s.active_drafts,
     in_review_drafts:s.in_review_drafts,finalized_drafts:s.finalized_drafts,archived_drafts:s.archived_drafts,average_score:s.avg_score,total_reviews:s.reviews_count,
     top_issue_types:s.top_issue_types,score_trend:s.score_trend};},

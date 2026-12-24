@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-3.5-flash-lite"
     llm_model_fallback: str = "gemini-3.8-flash"
     llm_provider: str = "gemini"
+    assistant_ai_review: str = "on"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"

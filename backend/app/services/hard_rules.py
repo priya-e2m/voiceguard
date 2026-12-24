@@ -101,4 +101,41 @@ def check_hard_rules(draft: str, rules: Sequence[Rule]) -> list[HardRuleViolatio
                     )
                 )
 
+        elif rule.rule_type in {"character_limit", "max_characters"}:
+            try:
+                limit = int(rule.pattern)
+            except ValueError:
+                continue
+            if len(draft) > limit:
+                violations.append(HardRuleViolation(
+                    rule_id=rule.id, source="code", issue_type="character_limit",
+                    start_offset=limit, end_offset=len(draft), original_text=draft[limit:],
+                    rule_quote=rule.original_quote,
+                    explanation=f"Draft is {len(draft)} characters, exceeding the {limit}-character limit.",
+                    suggested_fix=draft[:limit],
+                ))
+
+        elif rule.rule_type in {"hashtag_limit", "emoji_limit", "exclamation_limit"}:
+            try:
+                limit = int(rule.pattern)
+            except ValueError:
+                continue
+            if rule.rule_type == "hashtag_limit":
+                count = len(re.findall(r"(?<!\w)#\w+", draft))
+                label = "hashtags"
+            elif rule.rule_type == "emoji_limit":
+                count = len(re.findall(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", draft))
+                label = "emoji"
+            else:
+                count = draft.count("!")
+                label = "exclamation marks"
+            if count > limit:
+                violations.append(HardRuleViolation(
+                    rule_id=rule.id, source="code", issue_type=rule.rule_type,
+                    start_offset=0, end_offset=len(draft), original_text=draft,
+                    rule_quote=rule.original_quote,
+                    explanation=f"Draft has {count} {label}, exceeding the limit of {limit}.",
+                    suggested_fix="",
+                ))
+
     return violations

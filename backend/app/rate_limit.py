@@ -60,6 +60,9 @@ def client_ip(request: Request) -> str:
 
 def limits(request: Request):
     path = request.url.path
+    if request.method == "POST" and path.startswith("/clients/") and "/chat/sessions/" in path and path.endswith("/messages"):
+        return [(os.getenv("ASSISTANT_RATE_PER_MINUTE", "10"), 60),
+                (os.getenv("ASSISTANT_RATE_PER_DAY", "100"), 86400)], "assistant"
     if request.method == "POST":
         if path.endswith("/rewrite"):
             return [(os.getenv("RATE_REWRITE_MINUTE","5"),60),(os.getenv("RATE_REWRITE_DAY","50"),86400)], "rewrite"
@@ -83,6 +86,18 @@ async def enforce(request: Request, response: Response, user: CurrentUser = Depe
     if request.method == "GET":
         return
     windows, category = limits(request)
+    if category == "assistant":
+        try:
+            body = await request.json()
+            content = body.get("content") if isinstance(body, dict) else None
+            session_id = request.path_params.get("session_id")
+            if cid and session_id and isinstance(content, str):
+                from app.services.brand_assistant import get_cached_for_session
+                _, cached = get_cached_for_session(db, cid, session_id, content)
+                if cached is not None:
+                    return
+        except (ValueError, TypeError):
+            pass
     if category == "review":
         # A cached review does not consume the LLM review allowance.
         from app.models import BrandGuide, Draft

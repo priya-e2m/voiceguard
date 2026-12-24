@@ -35,6 +35,7 @@ class Client(Base):
     chunks: Mapped[list["GuideChunk"]] = relationship(back_populates="client", cascade="all, delete-orphan")
     rules: Mapped[list["Rule"]] = relationship(back_populates="client", cascade="all, delete-orphan")
     reviews: Mapped[list["Review"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    chat_sessions: Mapped[list["ChatSession"]] = relationship(back_populates="client", cascade="all, delete-orphan")
 
 
 class Draft(Base):
@@ -207,6 +208,43 @@ class Suggestion(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
 
     review: Mapped["Review"] = relationship(back_populates="suggestions")
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+    __table_args__ = (Index("ix_chat_sessions_client_updated", "client_id", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
+    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
+    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False, default="New chat")
+    progress: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    client: Mapped["Client"] = relationship(back_populates="chat_sessions")
+    messages: Mapped[list["ChatMessage"]] = relationship(back_populates="session", cascade="all, delete-orphan", order_by="ChatMessage.created_at")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_messages_session_created", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
+    session_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False)
+    client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
+    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    verification: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    rules_applied: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    token_counts: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    feedback: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    session: Mapped["ChatSession"] = relationship(back_populates="messages")
 
 
 class Rewrite(Base):

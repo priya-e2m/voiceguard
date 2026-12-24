@@ -11,6 +11,7 @@ import { VersionList } from './VersionList';
 import { VersionDiff } from './VersionDiff';
 import { EditorSkeleton } from './loading/Skeletons';
 import { useSkeletonLoading } from './loading/useSkeletonLoading';
+import { BrandAssistantDrawer } from './BrandAssistant';
 
 interface DraftWorkspaceViewProps {
   client: Client;
@@ -38,6 +39,9 @@ export function DraftWorkspaceView({
   const [rateLimitSec, setRateLimitSec] = useState(0);
   const [rewriteResult, setRewriteResult] = useState<RewriteResult | null>(null);
   const [rewriting, setRewriting] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantPrompt, setAssistantPrompt] = useState('');
+  const [selectedText, setSelectedText] = useState('');
   const revision=useRevision();
 
   useEffect(() => {
@@ -243,6 +247,12 @@ export function DraftWorkspaceView({
           <button className="textbtn" onClick={() => setHistoryOpen(true)}>
             <Clock3 size={14} /> History ({versions.length})
           </button>
+          <button className="textbtn" onClick={() => {
+            setAssistantPrompt(selectedText.trim()
+              ? `Rewrite the selected text in ${client.name}'s brand voice:\n\n${selectedText.trim()}`
+              : 'Help me write or refine this draft in the client brand voice.');
+            setAssistantOpen(true);
+          }}><Sparkles size={14} /> Ask assistant</button>
           <button className="primary" onClick={() => void runReview()} disabled={!(content || '').trim() || rateLimitSec > 0}>
             <Roll><Sparkles size={14} /> Review draft</Roll>
           </button>
@@ -320,6 +330,10 @@ export function DraftWorkspaceView({
             value={viewingVersion ? viewingVersion.content : content}
             readOnly={Boolean(viewingVersion)}
             onChange={(e) => setContent(e.target.value)}
+            onSelect={(e) => {
+              const input = e.currentTarget;
+              setSelectedText(input.value.slice(input.selectionStart, input.selectionEnd));
+            }}
             placeholder="Write or paste your draft here…"
           />
         </section>
@@ -405,6 +419,20 @@ export function DraftWorkspaceView({
           )}
         </div>
       )}
+
+      {assistantOpen && <BrandAssistantDrawer
+        client={client}
+        draftId={draft.id}
+        initialPrompt={assistantPrompt}
+        onNotify={onNotify}
+        onClose={() => setAssistantOpen(false)}
+        onDraftApplied={(nextContent, nextDraft) => {
+          setContent(nextContent);
+          setDraft(nextDraft);
+          setAssistantOpen(false);
+          onNotify('Assistant answer added to this draft');
+        }}
+      />}
     </section>
   );
 }

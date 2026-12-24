@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import clients, reviews, suggestions, workspaces
+from app.routers import assistant, clients, reviews, suggestions, workspaces
 from app.auth.jwt import get_current_user
 from app.rate_limit import enforce, cleanup_loop, consume, client_ip
 
@@ -125,6 +125,7 @@ app.include_router(clients.router, dependencies=protected)
 app.include_router(reviews.router, dependencies=protected)
 app.include_router(suggestions.router, dependencies=protected)
 app.include_router(workspaces.router, dependencies=protected)
+app.include_router(assistant.router, dependencies=protected)
 
 @app.on_event("startup")
 async def check_models_on_startup():
@@ -167,6 +168,8 @@ def data_revision(user=Depends(get_current_user), db=Depends(__import__("app.dat
         ("suggestions", f"review_id IN ({reviews})", "id,review_id,status"),
         ("rewrites", f"review_id IN ({reviews})", "id,review_id,created_at"),
         ("activity_events", f"client_id IN ({owned})", "id,created_at"),
+        ("chat_sessions", f"client_id IN ({owned}) AND owner_id=:owner", "id,title,progress,updated_at"),
+        ("chat_messages", f"client_id IN ({owned}) AND owner_id=:owner", "id,session_id,role,content,verification,feedback,created_at"),
         ("ingestion_jobs", f"client_id IN ({owned})", "id,status,overall_progress,finished_at"),
         ("ingestion_steps", f"job_id IN ({jobs})", "id,job_id,status,finished_at"),
     ]

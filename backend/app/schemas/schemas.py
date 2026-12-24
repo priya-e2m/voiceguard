@@ -128,7 +128,7 @@ class DraftUpdate(BaseModel):
     current_text: Optional[str] = None
     status: Optional[Literal["draft", "in_review", "finalized", "archived"]] = None
     writer_name: Optional[str] = Field(default=None, max_length=255)
-    change_type: Literal["created", "manual_edit", "accepted_suggestion", "rewrite_applied", "restore"] = "manual_edit"
+    change_type: Literal["created", "manual_edit", "accepted_suggestion", "rewrite_applied", "assistant_generated", "restore"] = "manual_edit"
     summary: Optional[str] = Field(default=None, max_length=512)
 
 
@@ -140,7 +140,7 @@ class DraftVersionOut(BaseModel):
     client_id: str
     version_number: int
     text: str
-    change_type: Literal["created", "manual_edit", "accepted_suggestion", "rewrite_applied", "restore"]
+    change_type: Literal["created", "manual_edit", "accepted_suggestion", "rewrite_applied", "assistant_generated", "restore"]
     summary: Optional[str] = None
     created_at: datetime
 

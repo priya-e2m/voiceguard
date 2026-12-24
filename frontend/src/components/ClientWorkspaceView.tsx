@@ -14,8 +14,9 @@ import { IngestionTracker } from './IngestionTracker';
 import { ChunkListSkeleton } from './loading/Skeletons';
 import { useSkeletonLoading } from './loading/useSkeletonLoading';
 import { RetrievalTester } from './RetrievalTester';
+import { BrandAssistant } from './BrandAssistant';
 
-export type WorkspaceTab = 'drafts' | 'activity' | 'guide' | 'rules' | 'insights';
+export type WorkspaceTab = 'drafts' | 'activity' | 'guide' | 'rules' | 'insights' | 'assistant';
 
 interface ClientWorkspaceViewProps {
   client: Client;
@@ -149,6 +150,7 @@ export function ClientWorkspaceView({
             ['drafts', 'Drafts'],
             ['activity', 'Activity'],
             ['insights', 'Insights'],
+            ['assistant', 'Assistant'],
           ] as [WorkspaceTab, string][]
         ).map(([key, label]) => (
           <button
@@ -197,6 +199,8 @@ export function ClientWorkspaceView({
           }}
         />
       )}
+
+      {tab === 'assistant' && <BrandAssistant client={client} onNotify={onNotify} onGoGuide={() => setTab('guide')} />}
 
       {tab === 'guide' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

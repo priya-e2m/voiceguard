@@ -1,6 +1,8 @@
 from app.models.entities import (
     ActivityEvent,
     BrandGuide,
+    ChatMessage,
+    ChatSession,
     Client,
     Draft,
     DraftVersion,
@@ -17,6 +19,8 @@ __all__ = [
     "ActivityEvent",
     "Client",
     "BrandGuide",
+    "ChatMessage",
+    "ChatSession",
     "Draft",
     "DraftVersion",
     "GuideChunk",
