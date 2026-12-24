@@ -307,12 +307,27 @@ function App({user}:{user:User}) {
     } else if (p.startsWith("/history/")) {
       const id = decodeURIComponent(p.slice("/history/".length));
       const found = history.find((h) => h.id === id);
-      if (found) setSelectedHistory(found);
-      setPage("detail");
+      if (found) {
+        setSelectedHistory(found);
+        const matchingClient = clients.find(
+          (c) => c.id.replace(/^client_/, "") === found.client_id.replace(/^client_/, ""),
+        );
+        if (matchingClient) setClient(matchingClient.id);
+        const currentDraft = found.final_draft || found.original_draft;
+        setDraft(currentDraft);
+        setReview(found);
+        setEngine(createSuggestionEngine(currentDraft, found.suggestions));
+        setUndo([]);
+        setRedo([]);
+        setFocusId(found.suggestions.find((suggestion) => suggestion.status === "pending")?.id || "");
+        setPage("review");
+      } else {
+        setPage("detail");
+      }
     } else if (p === "/history") setPage("history");
     else if (p === "/app/clients") setPage("clients");
     else if (p === "/review" || p === "/") setPage("review");
-  }, [loc.pathname,history]);
+  }, [loc.pathname,history,clients]);
   const activeClient = clients.find((c) => c.id === client) || clients[0];
   React.useEffect(() => {
     if (activeClient?.id) {
@@ -1104,17 +1119,24 @@ function App({user}:{user:User}) {
           </section>
         ) : (
           <section className="content review">
+            {loc.pathname.startsWith("/history/") && (
+              <button className="quiet history-review-back" onClick={() => navigate("/history")}>
+                ← Review history
+              </button>
+            )}
             <div className="title-row">
               <div>
                 <div className="eyebrow">
-                  DRAFT REVIEW{" "}
+                  {loc.pathname.startsWith("/history/") ? "HISTORY REVIEW" : "DRAFT REVIEW"}{" "}
                   <span className="demo">
                     {review ? "IN REVIEW" : "NEW DRAFT"}
                   </span>
                 </div>
-                <h1>Make every word sound like you.</h1>
+                <h1>{loc.pathname.startsWith("/history/") ? `${activeClient?.name || "Client"} review` : "Make every word sound like you."}</h1>
                 <p className="sub">
-                  Review a draft against your client’s brand voice.
+                  {loc.pathname.startsWith("/history/")
+                    ? "Continue this review: accept or decline suggestions, then rewrite the draft in brand voice."
+                    : "Review a draft against your client’s brand voice."}
                 </p>
               </div>
               <div className="clientselect">
