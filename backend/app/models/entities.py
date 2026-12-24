@@ -216,7 +216,9 @@ class ChatSession(Base):
 
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
     client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
-    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False)
+    # Supabase owns the auth schema, so auth.users is intentionally not part of
+    # SQLAlchemy's metadata. The database FK is created by migration 0014.
+    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="New chat")
     progress: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -233,7 +235,9 @@ class ChatMessage(Base):
     id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
     session_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False)
     client_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
-    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=False)
+    # Keep the DB-level auth.users FK in migration 0014; do not register it in
+    # this metadata because the Supabase auth schema is external to the app.
+    owner_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     verification: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
