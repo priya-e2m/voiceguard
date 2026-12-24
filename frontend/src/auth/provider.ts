@@ -1,6 +1,7 @@
 import {createClient, type Session} from '@supabase/supabase-js';
 import {clearQueryCachesForUser} from '../lib/queryProvider';
 import {trackLoading} from '../lib/loadingBar';
+import {normalizeApiBase} from '../lib/apiBase';
 
 export type User={id:string;name:string;email:string};
 export interface AuthProvider{
@@ -68,7 +69,7 @@ export function authorizedFetch(input:RequestInfo|URL,init:RequestInit={}){
  return response;
  });
 }
-const base=import.meta.env.VITE_API_URL||'http://localhost:8000';
+const base=normalizeApiBase(import.meta.env.VITE_API_URL);
 export async function authRequest(path:string,method='GET',body?:unknown){
  return trackLoading(async()=>{
  const res=await authorizedFetch(base+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,

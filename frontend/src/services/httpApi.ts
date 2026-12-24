@@ -2,21 +2,29 @@ import type { ChatMessage, ChatProgress, ChatSession, DataApi } from './api';
 import { diffText } from '../lib/diff';
 import {authorizedFetch} from '../auth/provider';
 import {limited} from './rateLimit';
+import {normalizeApiBase} from '../lib/apiBase';
 
-const base = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const base = normalizeApiBase(import.meta.env.VITE_API_URL);
 export class HttpError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 async function request<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const form = body instanceof FormData;
-  const response = await authorizedFetch(base + path, {
-    method, headers: body && !form ? {'Content-Type':'application/json'} : undefined,
-    body: body === undefined ? undefined : form ? body : JSON.stringify(body)
-  });
+  let response: Response;
+  try {
+    response = await authorizedFetch(base + path, {
+      method, headers: body && !form ? {'Content-Type':'application/json'} : undefined,
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body)
+    });
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error('Could not reach the VoiceGuard API. Check the frontend VITE_API_URL and make sure the backend allows this site in CORS.');
+    throw error;
+  }
   if (!response.ok) {
     if(response.status===429)limited(Number(response.headers.get('Retry-After')));
-    const detail = await response.text();
-    throw new HttpError(detail || response.statusText, response.status);
+    const payload = await response.json().catch(() => null);
+    const detail = typeof payload === 'string' ? payload : typeof payload?.detail === 'string' ? payload.detail : payload?.detail?.message || payload?.message;
+    throw new HttpError(detail || `VoiceGuard API returned ${response.status} ${response.statusText}`.trim(), response.status);
   }
   return response.status===204?undefined as T:response.json();
 }

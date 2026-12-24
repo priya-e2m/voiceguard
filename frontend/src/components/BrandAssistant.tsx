@@ -45,7 +45,6 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
   const [sendError, setSendError] = useState('');
   const [retryText, setRetryText] = useState('');
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [guideSections, setGuideSections] = useState<string[]>([]);
   const [useTarget, setUseTarget] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [usingMessageId, setUsingMessageId] = useState('');
@@ -80,12 +79,6 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
   useEffect(() => {
     let active = true;
     void api.drafts(client.id, false).then((rows) => { if (active) setDrafts(rows); }).catch(() => {});
-    void api.getGuides(client.id).then(async (guides) => {
-      const current = guides.find((guide) => guide.active || (guide as { is_active?: boolean }).is_active);
-      if (!current || !active) return;
-      const chunks = await api.getGuideChunks(client.id, current.id);
-      if (active) setGuideSections([...new Set(chunks.map((chunk) => chunk.section_title).filter((section): section is string => Boolean(section)))].slice(0, 5));
-    }).catch(() => {});
     return () => { active = false; };
   }, [client.id]);
 
@@ -212,10 +205,11 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
   }
 
   const prompts = [
-    `Write a short update for a ${client.industry} audience.`,
-    ...guideSections.slice(0, 2).map((section) => `Draft content about ${section}.`),
-    `Rewrite this in ${client.name}'s voice: [paste text]`,
-  ].slice(0, 4);
+    { label: 'Introduce the brand', value: `Write a short, welcoming introduction to ${client.name} for a ${client.industry} audience.` },
+    { label: 'Create email subject lines', value: `Suggest five email subject lines for ${client.name}. Use only facts in the brand guide.` },
+    { label: 'Write a customer update', value: `Draft a warm customer update for ${client.name}. Use placeholders for details that are not in the brand guide.` },
+    { label: 'Rewrite existing copy', value: `Rewrite this in ${client.name}'s brand voice: [paste your text here]` },
+  ];
 
   return <div className={`vg-assistant${compact ? ' is-compact' : ''}`}>
     <aside className="vg-assistant-sessions">
@@ -233,7 +227,7 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
         <button className="textbtn" onClick={() => void newChat()}><Plus size={15} /> New chat</button>
       </header>
       <div className="vg-assistant-messages" ref={listRef} onScroll={() => { const node = listRef.current; shouldFollowRef.current = !node || node.scrollHeight - node.scrollTop - node.clientHeight < 140; }}>
-        {messagesLoading ? <div className="vg-assistant-message-skeleton"><i /><span /><span /></div> : messages.length === 0 ? <div className="vg-assistant-empty"><span className="vg-assistant-empty-mark"><Sparkles size={18} /></span><h3>Write in {client.name}'s voice</h3><p>Use the guide to create or refine brand content.</p><div className="vg-assistant-prompts">{prompts.map((prompt) => <button key={prompt} onClick={() => setMessageText(prompt)}>{prompt}</button>)}</div></div> : messages.map((message) => <article className={`vg-assistant-message ${message.role}`} key={message.id}>
+        {messagesLoading ? <div className="vg-assistant-message-skeleton"><i /><span /><span /></div> : messages.length === 0 ? <div className="vg-assistant-empty"><span className="vg-assistant-empty-mark"><Sparkles size={18} /></span><h3>Write in {client.name}'s voice</h3><p>Choose a starting point or ask your own question. Every answer is checked against this client's guide.</p><div className="vg-assistant-prompts">{prompts.map((prompt) => <button key={prompt.label} onClick={() => setMessageText(prompt.value)}>{prompt.label}<span>↗</span></button>)}</div></div> : messages.map((message) => <article className={`vg-assistant-message ${message.role}`} key={message.id}>
           <div className="vg-assistant-avatar">{message.role === 'user' ? initials('You') : initials(client.name)}</div>
           <div className="vg-assistant-message-body">
             <div className="vg-assistant-message-meta"><b>{message.role === 'user' ? 'You' : client.name}</b><time>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></div>
