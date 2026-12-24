@@ -2,7 +2,7 @@ export type {Draft,DraftVersion,DraftStatus,ActivityEvent,WorkspaceStats,Ingesti
 import type {Draft,DraftVersion,DraftStatus,ActivityEvent,WorkspaceStats,IngestionStatus,GuideChunk,GuideVersion,RetrievalMatch} from '../types/api';
 import type {DiffPart} from '../lib/diff';
 import {httpApi} from './httpApi';
-export type Client={created_at:string;id:string;name:string;industry:string;brand_voice:string;guide_status:'Indexed'|'Pending'|'Failed';rules_count:number;chunks_count:number;max_length?:number;last_review?:string;score?:number};
+export type Client={created_at:string;id:string;name:string;industry:string;brand_voice:string;guide_status:'Indexed'|'Pending'|'Failed';rules_count:number;chunks_count:number;max_length?:number;score?:number};
 export type Suggestion={id:string;source:'code'|'ai';issue_type:string;severity?:'high'|'medium'|'low';start_offset:number;end_offset:number;original_text:string;rule_quote:string;explanation:string;suggested_fix:string;alternatives?:string[];status:'pending'|'accepted'|'dismissed'|'stale'|'conflicted'};
 export type Review={draft_id?:string|null;warnings?:string[];id:string;client_id:string;original_draft:string;final_draft:string;status:'pending'|'finalized';created_at:string;suggestions:Suggestion[];score?:number;cached?:boolean};
 export type Rule={id:string;rule_type:string;pattern:string;replacement:string|null;original_quote:string};

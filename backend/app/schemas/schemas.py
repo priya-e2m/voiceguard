@@ -22,7 +22,6 @@ class ClientOut(BaseModel):
     rules_count: int = 0
     chunks_count: int = 0
     score: Optional[float] = None
-    last_review: Optional[datetime] = None
     max_length: Optional[int] = None
 
 

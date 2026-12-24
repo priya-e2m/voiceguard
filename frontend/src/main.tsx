@@ -160,8 +160,8 @@ function App({user}:{user:User}) {
     queryFn:async()=>{
       const rows=await api.clients();
       fetchedClients.current=rows;
-      return rows.map(({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,last_review,score})=>
-        ({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,last_review,score}));
+      return rows.map(({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,score})=>
+        ({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,score}));
     },
     staleTime:30_000,
     refetchOnMount:'always',
@@ -811,22 +811,6 @@ function App({user}:{user:User}) {
                     </span>
                     <span className="metric">
                       <b>{c.score}</b> score
-                    </span>
-                    <span className="last-review">
-                      Last review
-                      <br />
-                      <b>{c.last_review || "—"}</b>
-                      <svg
-                        viewBox="0 0 56 20"
-                        aria-label="Recent brand score trend"
-                      >
-                        <polyline
-                          points="1,15 9,12 17,14 25,8 33,11 41,5 55,3"
-                          fill="none"
-                          stroke="#6975dd"
-                          strokeWidth="2"
-                        />
-                      </svg>
                     </span>
                     <button
                       className="textbtn"
@@ -1885,7 +1869,6 @@ function VoiceGuardRoutes() {
   React.useEffect(()=>user?startLive(user.id):undefined,[user?.id]);
   if(user===undefined)return <AuthPageSkeleton/>;
   if(pathname==='/reset-password')return <AuthPage key={pathname}/>;
-  if(pathname==='/clients')return <Navigate to="/app/clients" replace/>;
   if(['/login','/register','/forgot-password'].includes(pathname))
     return user?<Navigate to={sessionStorage.getItem('vg-return')||'/'} replace/>:<AuthPage key={pathname}/>;
   if(pathname==='/privacy'||pathname==='/terms')return <PublicInfo signedIn={!!user} onLogout={()=>void auth.logout()} page={pathname}/>;

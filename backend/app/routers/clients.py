@@ -105,10 +105,9 @@ def list_clients(db: Session = Depends(get_db)) -> list[dict]:
         )), 0)).label("score"),
     ).outerjoin(Suggestion, Suggestion.review_id == Review.id) \
      .filter(Review.client_id.in_(client_ids)).group_by(Review.id, Review.client_id).subquery()
-    review_summary = {client_id: (score, last_review) for client_id, score, last_review in
-                      db.query(review_scores.c.client_id, func.avg(review_scores.c.score), func.max(Review.created_at))
+    review_summary = dict(db.query(review_scores.c.client_id, func.avg(review_scores.c.score))
                       .join(Review, Review.id == review_scores.c.review_id)
-                      .group_by(review_scores.c.client_id).all()}
+                      .group_by(review_scores.c.client_id).all())
     result = []
     for client in clients:
         guide = guide_by_client.get(client.id)
@@ -121,8 +120,7 @@ def list_clients(db: Session = Depends(get_db)) -> list[dict]:
             "guide_status": "Indexed" if guide and guide.status == "indexed" else "Pending",
             "rules_count": rules_by_guide.get(guide.id, 0) if guide else 0,
             "chunks_count": chunks_by_guide.get(guide.id, 0) if guide else 0,
-            "score": round(float(review_summary[client.id][0]), 2) if client.id in review_summary else None,
-            "last_review": review_summary.get(client.id, (None, None))[1],
+            "score": round(float(review_summary[client.id]), 2) if client.id in review_summary else None,
             "max_length": client.max_length,
         })
     return result
