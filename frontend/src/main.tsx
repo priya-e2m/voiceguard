@@ -290,9 +290,10 @@ function App({user}:{user:User}) {
       setActiveDraftId(null);
       setPage("clientWorkspace");
     } else if (p.startsWith("/history/")) {
-      const found = history.find((h) => p.endsWith(h.id));
+      const id = decodeURIComponent(p.slice("/history/".length));
+      const found = history.find((h) => h.id === id);
       if (found) setSelectedHistory(found);
-      setPage(found ? "detail" : "history");
+      setPage("detail");
     } else if (p === "/history") setPage("history");
     else if (p === "/app/clients") setPage("clients");
     else if (p === "/review" || p === "/") setPage("review");
@@ -898,10 +899,7 @@ function App({user}:{user:User}) {
                     <span>Score {h.score}</span>
                     <button
                       className="textbtn"
-                      onClick={() => {
-                        setSelectedHistory(h);
-                        setPage("detail");
-                      }}
+                      onClick={() => navigate(`/history/${encodeURIComponent(h.id)}`)}
                     >
                       Open <ArrowUpRight size={14} />
                     </button>
@@ -911,7 +909,7 @@ function App({user}:{user:User}) {
           </section>
         ) : page === "detail" ? (
           <section className="content">
-            <button className="quiet" onClick={() => setPage("history")}>
+            <button className="quiet" onClick={() => navigate("/history")}>
               ← Review history
             </button>
             <div className="title-row">

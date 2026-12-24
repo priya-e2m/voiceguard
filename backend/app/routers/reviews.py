@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models import Client, Review
@@ -51,7 +51,9 @@ def list_reviews(
     client_id: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ) -> list[ReviewOut]:
-    query = db.query(Review)
+    # Load all suggestions in one follow-up query instead of issuing one query
+    # per review while serializing the history response.
+    query = db.query(Review).options(selectinload(Review.suggestions))
     if client_id:
         query = query.filter(Review.client_id == client_id)
     rows = query.order_by(Review.created_at.desc()).all()
