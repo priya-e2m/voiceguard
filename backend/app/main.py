@@ -1,8 +1,12 @@
 import asyncio
 import os
+import logging
+import time
+from collections import deque
+from threading import Lock
 from fastapi import APIRouter, FastAPI, Request, Depends, HTTPException
 from sqlalchemy import text
-from app.database import get_db
+from app.database import get_db, request_db_metrics
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -12,6 +16,10 @@ from app.auth.jwt import get_current_user
 from app.rate_limit import enforce, cleanup_loop, consume, client_ip
 
 settings = get_settings()
+logger = logging.getLogger("voiceguard.performance")
+_recent_requests = deque(maxlen=200)
+_request_count = 0
+_request_metrics_lock = Lock()
 
 app = FastAPI(
     title="Brand Voice Guardian API",
@@ -51,7 +59,26 @@ app.add_middleware(UploadLimit)
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+    global _request_count
+    metrics = {"queries": 0, "db_ms": 0.0}
+    token = request_db_metrics.set(metrics)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    finally:
+        total_ms = (time.perf_counter() - started) * 1000
+        request_db_metrics.reset(token)
+    record = {"method": request.method, "path": request.url.path,
+              "status": response.status_code, "total_ms": round(total_ms, 2),
+              "queries": metrics["queries"], "db_ms": round(metrics["db_ms"], 2)}
+    with _request_metrics_lock:
+        _recent_requests.append(record)
+        _request_count += 1
+        report_slowest = _request_count % 20 == 0
+        slowest = sorted(_recent_requests, key=lambda item: item["total_ms"], reverse=True)[:20] if report_slowest else []
+    logger.info("request_timing %s", record)
+    if slowest:
+        logger.info("slowest_recent_requests %s", slowest)
     if response.status_code == 401:
         try:
             await asyncio.to_thread(consume, "ip:" + client_ip(request), [(os.getenv("RATE_IP_MINUTE","30"),60)])
@@ -77,8 +104,18 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 @app.get("/health")
 def health_check(request: Request) -> dict[str, str]:
-    consume("ip:" + client_ip(request), [(os.getenv("RATE_IP_MINUTE","30"),60)])
     return {"status": "ok"}
+
+
+@app.get("/health/db")
+def database_health() -> dict[str, object]:
+    """Explicit database probe for operators; the liveness check stays DB-free."""
+    import time
+    from app.database import engine
+    started = time.perf_counter()
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "ok", "database_ms": round((time.perf_counter() - started) * 1000, 2)}
 
 
 from app.routers.settings import router as settings_router
@@ -90,9 +127,10 @@ app.include_router(suggestions.router, dependencies=protected)
 app.include_router(workspaces.router, dependencies=protected)
 
 @app.on_event("startup")
-def check_models_on_startup():
+async def check_models_on_startup():
+    # Provider checks are useful diagnostics, but must not delay the API boot.
     from app.services.gemini_check import check_gemini_models
-    check_gemini_models()
+    asyncio.create_task(asyncio.to_thread(check_gemini_models))
 
 @app.on_event("startup")
 async def start_cleanup():

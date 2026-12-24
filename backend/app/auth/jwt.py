@@ -40,7 +40,7 @@ def _key(kid: str, alg: str, issuer: str):
             keys = response.json()["keys"]
             _keys = {k["kid"]: k for k in keys if k.get("kid") and k.get("use", "sig") == "sig"}
             _last_fetch = now
-            _expires = now + int(os.getenv("JWKS_CACHE_SECONDS", "300"))
+            _expires = now + int(os.getenv("JWKS_CACHE_SECONDS", "600"))
         jwk = _keys.get(kid)
         expected = {"ES256": ("EC", "P-256"), "RS256": ("RSA", None)}
         if not jwk or alg not in expected or jwk.get("alg", alg) != alg:

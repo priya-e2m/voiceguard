@@ -76,6 +76,12 @@ async def enforce(request: Request, response: Response, user: CurrentUser = Depe
     cid = request.path_params.get("client_id") or request.path_params.get("cid")
     if cid:
         get_owned_client(cid, user, db)
+    # Read-only list and detail requests should not acquire a second database
+    # connection and write a limiter row before running their actual query.
+    # Keep the shared atomic limiter for operations that spend Gemini quota or
+    # start ingestion, plus other state-changing requests.
+    if request.method == "GET":
+        return
     windows, category = limits(request)
     if category == "review":
         # A cached review does not consume the LLM review allowance.

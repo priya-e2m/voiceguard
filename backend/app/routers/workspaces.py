@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -169,15 +169,34 @@ def list_drafts(
 
     offset = (page - 1) * PAGE_SIZE
     rows = query.offset(offset).limit(PAGE_SIZE).all()
-    result=[]
-    for d in rows:
-        versions=db.query(func.count(DraftVersion.id)).filter(DraftVersion.draft_id==d.id).scalar()
-        review_count,last_review=db.query(func.count(Review.id),func.max(Review.created_at)).filter(
-            Review.draft_id==d.id,Review.client_id==client_id).one()
-        result.append(DraftOut.model_validate(d).model_copy(update={
-            "version_count":versions,"review_count":review_count,"last_reviewed_at":last_review,
-            "latest_score":_current_score(db,d)}))
-    return result
+    draft_ids = [draft.id for draft in rows]
+    if not draft_ids:
+        return []
+    version_counts = dict(db.query(DraftVersion.draft_id, func.count(DraftVersion.id))
+                          .filter(DraftVersion.draft_id.in_(draft_ids))
+                          .group_by(DraftVersion.draft_id).all())
+    review_stats = {draft_id: (count, last_review) for draft_id, count, last_review in
+                    db.query(Review.draft_id, func.count(Review.id), func.max(Review.created_at))
+                    .filter(Review.client_id == client_id, Review.draft_id.in_(draft_ids))
+                    .group_by(Review.draft_id).all()}
+    latest_review = db.query(
+        Review.draft_id.label("draft_id"), func.max(Review.created_at).label("created_at")
+    ).filter(Review.client_id == client_id, Review.draft_id.in_(draft_ids)).group_by(Review.draft_id).subquery()
+    penalty = func.coalesce(func.sum(case(
+        (Suggestion.status == "pending", case((Suggestion.source == "code", 10), else_=5)),
+        else_=0,
+    )), 0)
+    latest_scores = dict(db.query(Review.draft_id, penalty)
+                         .join(latest_review, (Review.draft_id == latest_review.c.draft_id)
+                               & (Review.created_at == latest_review.c.created_at))
+                         .outerjoin(Suggestion, Suggestion.review_id == Review.id)
+                         .group_by(Review.draft_id).all())
+    return [DraftOut.model_validate(draft).model_copy(update={
+        "version_count": version_counts.get(draft.id, 0) or 1,
+        "review_count": review_stats.get(draft.id, (0, None))[0],
+        "last_reviewed_at": review_stats.get(draft.id, (0, None))[1],
+        "latest_score": max(0, 100 - int(latest_scores.get(draft.id, 0))) if draft.id in latest_scores else None,
+    }) for draft in rows]
 
 
 @router.post("/drafts", response_model=DraftDetailOut, status_code=status.HTTP_201_CREATED)
