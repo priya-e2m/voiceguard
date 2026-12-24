@@ -23,6 +23,7 @@ The supplied `supabase_logs.csv` contains 100 rows. **92 rows (92%)** report `re
 - Configured one SQLAlchemy pool per process with adjustable pool size/overflow/recycle, `pool_pre_ping`, a 5-second connect timeout, and a 15-second statement timeout.
 - Moved Gemini startup self-check work to a background thread so it does not hold up API startup.
 - Added Alembic migration `0013_query_performance` for commonly filtered/sorted indexes, safe creation of the missing limiter table, and statement-cached `auth.uid()` calls in RLS policies.
+- Replaced `/data-revision`'s 12 separate whole-row hash queries with one statement that fingerprints only lightweight identity/status/update columns. The frontend now serializes revision polling, checks every 30 seconds, and does not trigger a full client-list fetch during the initial cache-cleanup check.
 
 ## After: measurements still required
 

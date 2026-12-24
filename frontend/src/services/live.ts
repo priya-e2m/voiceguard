@@ -12,15 +12,15 @@ export function startLive(userId:string){
  channel?.close();
  owner=userId;
  if(typeof BroadcastChannel!=='undefined'){channel=new BroadcastChannel('voiceguard-data-'+userId);channel.onmessage=notify;}
- let previous:string|undefined,active=true;
+ let previous:string|undefined,active=true,inFlight=false;
  async function cleanDrafts(){
   const keys=Object.keys(localStorage).filter(k=>k.startsWith('vg-draft-'));
   if(!keys.length)return;
   const ids=new Set((await api.clients()).map(c=>c.id));
   if(active)for(const key of keys)if(!ids.has(key.slice(9,45)))localStorage.removeItem(key);
  }
- async function poll(){try{const value=await api.revision();if(active&&previous!==undefined&&previous!==value)notify();if(active&&previous!==value)void cleanDrafts().catch(()=>{});previous=value;}catch{/* retry on next poll */}}
- void poll();const timer=setInterval(poll,8000);
+ async function poll(){if(!active||inFlight)return;inFlight=true;try{const value=await api.revision();if(active&&previous!==undefined&&previous!==value){notify();void cleanDrafts().catch(()=>{});}previous=value;}catch{/* retry on next poll */}finally{inFlight=false;}}
+ void poll();const timer=setInterval(poll,30000);
  return()=>{active=false;clearInterval(timer);if(owner===userId){channel?.close();channel=undefined;owner=undefined;notify();}};
 }
 export function useLiveData<T>(load:()=>Promise<T>,deps:unknown[]=[]){

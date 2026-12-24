@@ -151,23 +151,33 @@ def delete_account(user=Depends(get_current_user), db=Depends(get_db)):
 
 @private.get("/data-revision")
 def data_revision(user=Depends(get_current_user), db=Depends(__import__("app.database",fromlist=["get_db"]).get_db)):
-    from app.database import SessionLocal
-    from app.models import Client, BrandGuide, Draft, DraftVersion, Review, Suggestion, Rule, GuideChunk, ActivityEvent, IngestionJob, IngestionStep
     from sqlalchemy import text
     import hashlib
-    direct = ["brand_guides","drafts","draft_versions","reviews","rules","guide_chunks","activity_events","ingestion_jobs"]
-    owned="SELECT id FROM clients WHERE owner_id=:owner"
-    filters={table:f"t.client_id IN ({owned})" for table in direct}
-    filters["clients"]="t.owner_id=:owner"
-    for table in ("suggestions","rewrites"):
-        filters[table]=f"t.review_id IN (SELECT id FROM reviews WHERE client_id IN ({owned}))"
-    filters["ingestion_steps"]=f"t.job_id IN (SELECT id FROM ingestion_jobs WHERE client_id IN ({owned}))"
-    with __import__("contextlib").nullcontext(db) as db:
-        # Row content hashes also cover updates to tables without updated_at.
-        parts = []
-        for table,where in filters.items():
-            parts.append(str(db.execute(text(f"SELECT count(*), coalesce(sum(hashtext(row_to_json(t)::text)::bigint),0) FROM {table} t WHERE {where}"),{"owner":user.id}).one()))
-    return hashlib.sha256("|".join(parts).encode()).hexdigest()
+    owned = "SELECT id FROM clients WHERE owner_id=:owner"
+    reviews = f"SELECT id FROM reviews WHERE client_id IN ({owned})"
+    jobs = f"SELECT id FROM ingestion_jobs WHERE client_id IN ({owned})"
+    sources = [
+        ("clients", "owner_id=:owner", "id,name,industry,brand_voice,archived,max_length"),
+        ("brand_guides", f"client_id IN ({owned})", "id,status,is_active,version,embedding_model,embedding_dim"),
+        ("guide_chunks", f"client_id IN ({owned})", "id,guide_id,section,content"),
+        ("rules", f"client_id IN ({owned})", "id,guide_id,rule_type,pattern,replacement,severity"),
+        ("drafts", f"client_id IN ({owned})", "id,title,status,updated_at"),
+        ("draft_versions", f"client_id IN ({owned})", "id,draft_id,version_number,created_at"),
+        ("reviews", f"client_id IN ({owned})", "id,status,created_at,finalized_at"),
+        ("suggestions", f"review_id IN ({reviews})", "id,review_id,status"),
+        ("rewrites", f"review_id IN ({reviews})", "id,review_id,created_at"),
+        ("activity_events", f"client_id IN ({owned})", "id,created_at"),
+        ("ingestion_jobs", f"client_id IN ({owned})", "id,status,overall_progress,finished_at"),
+        ("ingestion_steps", f"job_id IN ({jobs})", "id,job_id,status,finished_at"),
+    ]
+    unions = [
+        f"SELECT '{table}' AS table_name, count(*) AS row_count, "
+        f"coalesce(sum(hashtext(concat_ws('|',{columns}))::bigint),0) AS fingerprint "
+        f"FROM public.{table} WHERE {where}"
+        for table, where, columns in sources
+    ]
+    rows = db.execute(text(" UNION ALL ".join(unions)), {"owner": user.id}).all()
+    return hashlib.sha256("|".join(f"{row.table_name}:{row.row_count}:{row.fingerprint}" for row in rows).encode()).hexdigest()
 
 @private.get("/stats")
 def global_stats(user=Depends(get_current_user), db=Depends(__import__("app.database",fromlist=["get_db"]).get_db)):
