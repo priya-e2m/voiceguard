@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 
-ARG VITE_API_URL=http://localhost:8000
+ARG VITE_API_URL=https://voiceguard-production-5216b7cb.up.railway.app
 ENV VITE_API_URL=$VITE_API_URL
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_ANON_KEY

@@ -4,7 +4,7 @@ import time
 import json
 from urllib.request import Request, urlopen
 
-base=os.environ.get("VOICEGUARD_API_URL","http://localhost:8000")
+base=os.environ.get("VOICEGUARD_API_URL","https://voiceguard-production-5216b7cb.up.railway.app")
 with urlopen(Request(base+"/setup",method="POST")) as response:
     state=json.load(response)
 while any(c["status"] not in ("completed","failed") for c in state["clients"]):

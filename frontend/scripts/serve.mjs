@@ -17,7 +17,7 @@ createServer(async (req, res) => {
     return;
   }
   try {
-    const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    const path = decodeURIComponent(new URL(req.url, 'https://voiceguard.up.railway.app').pathname);
     let file = resolve(root, '.' + path);
     if (file !== root && !file.startsWith(root + sep)) {
       res.writeHead(403).end();

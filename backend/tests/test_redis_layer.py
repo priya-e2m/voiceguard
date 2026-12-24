@@ -91,13 +91,13 @@ def test_review_cache_hit_skips_llm() -> None:
 
 def test_app_works_when_redis_unavailable() -> None:
     with patch("app.services.cache.redis.Redis.from_url", side_effect=ConnectionError("Redis down")):
-        with patch("app.services.cache.get_settings", return_value=SimpleNamespace(redis_url="redis://localhost:6379/0")):
+        with patch("app.services.cache.get_settings", return_value=SimpleNamespace(redis_url="redis://redis.example.invalid:6379/0")):
             assert cache.get_redis_client() is None
             assert cache.get_cached_rules("c1", 1) is None
             assert cache.set_cached_rules("c1", 1, []) is False
             assert cache.get_cached_review("c1", 1, "draft") is None
             assert cache.set_cached_review("c1", 1, "draft", {}) is False
-            allowed, retry_after = cache.check_rate_limit("127.0.0.1")
+            allowed, retry_after = cache.check_rate_limit("198.51.100.12")
             assert allowed is True
             assert retry_after == 0
 

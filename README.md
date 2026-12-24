@@ -37,14 +37,14 @@ The API checks client ownership on private routes. The security migration adds P
 1. Copy `.env.example` to `.env` in the repository root.
 2. Set `DATABASE_URL` to the development project's session-pooler connection URI from Supabase **Connect**. Include `sslmode=require` and percent-encode special characters in the password.
 3. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` to the project URL and public anon or publishable key. Set `SUPABASE_JWT_MODE` to match the project's signing mode.
-4. Set `GEMINI_API_KEY` and confirm `FRONTEND_ORIGINS=http://localhost:5173`.
+4. Set `GEMINI_API_KEY` and confirm `FRONTEND_ORIGINS=https://voiceguard.up.railway.app`.
 5. Review the migrations and back up any existing database before starting the stack. Compose runs `alembic upgrade head` on backend startup.
 
 ```bash
 docker compose up --build
 ```
 
-Open [VoiceGuard](http://localhost:5173), or check [API health](http://localhost:8000/health). Register or sign in using the configured Supabase project.
+Open [VoiceGuard](https://voiceguard.up.railway.app), or check [API health](https://voiceguard-production-5216b7cb.up.railway.app/health). Register or sign in using the configured Supabase project.
 
 The bundled PostgreSQL container has no Supabase Auth schema. The current authentication migration requires a Supabase database or local Supabase stack. Keep test and production databases separate.
 
@@ -67,7 +67,7 @@ Keep `.env` private. Never commit database passwords, API secrets, or service-ro
 | `EMBEDDING_MODEL`, `EMBEDDING_DIM` | Embedding model and dimension; the database expects 768 |
 | `ASSISTANT_AI_REVIEW` | `on` (default) runs Gemini tone checks; `off` returns code-only verification |
 | `ASSISTANT_RATE_PER_MINUTE`, `ASSISTANT_RATE_PER_DAY` | Per-user Brand Assistant request limits |
-| `VITE_API_URL` | Public backend URL baked into the frontend build |
+| `VITE_API_URL` | Public production backend URL baked into the frontend build |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Public Supabase settings for standalone frontend builds |
 
 The example file also lists rate-limit settings. The backend logs Gemini model availability at startup. Model availability depends on the configured project and quota.

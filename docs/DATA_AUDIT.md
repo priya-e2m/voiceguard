@@ -71,4 +71,4 @@ Provider fallbacks remain on the backend and are labelled “Demo reviewer”.
 
 The production frontend build and guard passed. Frontend tests passed (15), and backend tests passed (24). A disposable PostgreSQL database produced seven clients, fourteen drafts and twelve reviews after retrying a Gemini 503. The initial attempt also exposed a Gemini schema incompatibility, which was corrected. The disposable database was removed.
 
-The isolated API flow verified client creation, seven ingestion steps, draft versions, review suggestions, cross-client 404 responses and archive counts. The live localhost dashboard and a guide page were inspected. Cross-tab behavior and live progress during an upload were not independently observed in two browser tabs.
+The isolated API flow verified client creation, seven ingestion steps, draft versions, review suggestions, cross-client 404 responses and archive counts. The dashboard and a guide page were inspected. Cross-tab behavior and live progress during an upload were not independently observed in two browser tabs.

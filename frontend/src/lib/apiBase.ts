@@ -1,12 +1,12 @@
-export function normalizeApiBase(raw: string | undefined, fallback = 'http://localhost:8000'): string {
+export const PRODUCTION_API_BASE = 'https://voiceguard-production-5216b7cb.up.railway.app';
+
+export function normalizeApiBase(raw: string | undefined, fallback = PRODUCTION_API_BASE): string {
   const value = raw?.trim();
   if (!value) return fallback;
   const withoutTrailingSlash = value.replace(/\/+$/, '');
   if (/^https?:\/\//i.test(withoutTrailingSlash)) return withoutTrailingSlash;
   if (withoutTrailingSlash.startsWith('//')) {
-    const protocol = typeof window === 'undefined' ? 'https:' : window.location.protocol;
-    return `${protocol}${withoutTrailingSlash}`;
+    return `https:${withoutTrailingSlash}`;
   }
-  if (/^(localhost|127\.0\.0\.1)(:\d+)?($|\/)/i.test(withoutTrailingSlash)) return `http://${withoutTrailingSlash}`;
   return `https://${withoutTrailingSlash}`;
 }

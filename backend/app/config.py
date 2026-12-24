@@ -24,9 +24,9 @@ class Settings(BaseSettings):
     llm_model_fallback: str = "gemini-3.8-flash"
     llm_provider: str = "gemini"
     assistant_ai_review: str = "on"
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = ""
     ollama_model: str = "llama3.1"
-    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    cors_origins: str = "https://voiceguard.up.railway.app"
     log_level: str = "INFO"
     smtp_host: str = ""
     smtp_port: int = 587
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
-    public_app_url: str = "http://localhost:5173"
+    public_app_url: str = "https://voiceguard.up.railway.app"
 
     @property
     def cors_origin_list(self) -> list[str]:

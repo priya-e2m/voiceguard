@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeApiBase } from './apiBase';
+import { normalizeApiBase, PRODUCTION_API_BASE } from './apiBase';
 
 describe('normalizeApiBase', () => {
   it('adds HTTPS to a bare production hostname', () => {
@@ -10,11 +10,11 @@ describe('normalizeApiBase', () => {
     expect(normalizeApiBase('https://api.example.com/')).toBe('https://api.example.com');
   });
 
-  it('keeps local development URLs on HTTP', () => {
-    expect(normalizeApiBase('localhost:8080')).toBe('http://localhost:8080');
+  it('adds HTTPS to a bare Railway hostname', () => {
+    expect(normalizeApiBase('voiceguard-production-5216b7cb.up.railway.app')).toBe('https://voiceguard-production-5216b7cb.up.railway.app');
   });
 
-  it('uses the local fallback for a missing value', () => {
-    expect(normalizeApiBase(undefined)).toBe('http://localhost:8000');
+  it('uses the production API for a missing value', () => {
+    expect(normalizeApiBase(undefined)).toBe(PRODUCTION_API_BASE);
   });
 });

@@ -39,7 +39,7 @@ def configured() -> bool:
     url = urlsplit(s.public_app_url)
     return bool(s.smtp_host and s.smtp_from and url.scheme in ("http", "https")
                 and url.netloc and not url.query and not url.fragment
-                and (url.scheme == "https" or url.hostname in ("localhost", "127.0.0.1")))
+                and url.scheme == "https")
 
 def create_reset(db, user):
     token = secrets.token_urlsafe(32)

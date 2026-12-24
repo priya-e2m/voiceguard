@@ -1,4 +1,4 @@
-const base=process.env.VOICEGUARD_API_URL||'http://localhost:8000';
+const base=process.env.VOICEGUARD_API_URL||'https://voiceguard-production-5216b7cb.up.railway.app';
 async function call(path,method='GET'){
   const response=await fetch(base+path,{method});
   if(!response.ok)throw Error(await response.text());
