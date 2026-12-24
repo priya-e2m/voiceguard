@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
+from fastapi import HTTPException
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -365,12 +366,17 @@ def run_ingestion_pipeline(
         raise
     except Exception as exc:
         now = _utcnow()
+        if isinstance(exc, HTTPException):
+            detail = exc.detail
+            error_message = detail.get("message", detail.get("error", "Request rejected")) if isinstance(detail, dict) else str(detail)
+        else:
+            error_message = type(exc).__name__
         if current_step is not None:
             current_step.status = "failed"
-            current_step.error = type(exc).__name__
+            current_step.error = str(error_message)[:500]
             current_step.finished_at = now
         job.status = "failed"
-        job.error = type(exc).__name__
+        job.error = str(error_message)[:500]
         job.finished_at = now
         guide.status = "failed"
         db.commit()

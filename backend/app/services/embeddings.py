@@ -34,17 +34,25 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
             return []
         if not self._client:
             raise RuntimeError("GEMINI_API_KEY is not configured for embeddings.")
-
+        # Batch guide chunks into groups of 100. Calling the API once per chunk
+        # quickly exhausts the shared per-minute Gemini call allowance.
+        from app.rate_limit import gemini_guard
         vectors: list[list[float]] = []
-        for text in texts:
-            from app.rate_limit import gemini_guard
+        for offset in range(0, len(texts), 100):
             gemini_guard()
             response = self._client.models.embed_content(
                 model=self.model,
-                contents=text,
+                contents=list(texts[offset:offset + 100]),
                 config=types.EmbedContentConfig(output_dimensionality=self.dimension),
             )
-            vectors.append(list(response.embeddings[0].values))
+            embeddings = response.embeddings or []
+            expected = min(100, len(texts) - offset)
+            if len(embeddings) != expected:
+                raise RuntimeError("Gemini returned an unexpected number of embeddings.")
+            batch = [list(embedding.values or []) for embedding in embeddings]
+            if any(len(vector) != self.dimension for vector in batch):
+                raise RuntimeError("Gemini returned an unexpected embedding dimension.")
+            vectors.extend(batch)
         return vectors
 
 

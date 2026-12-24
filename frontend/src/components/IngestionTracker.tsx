@@ -202,7 +202,7 @@ export function IngestionTracker({ ingestion, loading, onRetryStep, onRetry }: I
 
       {failedStep?.error && (
         <p style={{ marginTop: 10, marginBottom: 0, fontSize: 12, color: '#dc2626' }}>
-          Error at {failedStep.label}: {failedStep.error}
+          Error at {failedStep.label || (failedStep.key ? STEP_LABELS[failedStep.key] : 'ingestion')}: {failedStep.error}
         </p>
       )}
     </div>
