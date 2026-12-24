@@ -644,10 +644,8 @@ function App({user}:{user:User}) {
       `${todo.length} suggestions ${action === "accept" ? "accepted" : "dismissed"}`,
     );
   }
-  if(!clientsLoaded)return showClientsSkeleton?<ClientsGridSkeleton/>:clientsTimedOut?<div className="empty-state" role="alert"><b>Could not load clients</b><span>The request took too long. Please try again.</span><button onClick={()=>setClientRetry(v=>v+1)}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText('Client list request timed out')}>Copy details</button></div>:null;
-  if(clientError)return <div className="empty-state" role="alert"><b>Could not load clients</b><span>{clientError}</span><button onClick={()=>{setClientError('');setClientsLoaded(false);setClientRetry(v=>v+1)}}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText(clientError)}>Copy details</button></div>;
   const requestedClient=loc.pathname.match(/^\/clients\/([^/]+)/)?.[1];
-  if(requestedClient&&!clients.some(c=>c.id===requestedClient))return <Navigate to="/app/clients" replace/>;
+  if(clientsLoaded&&requestedClient&&!clients.some(c=>c.id===requestedClient))return <Navigate to="/app/clients" replace/>;
   const utilityPage=loc.pathname==='/settings'||loc.pathname==='/account';
   return (
     <div className="app">
@@ -705,15 +703,14 @@ function App({user}:{user:User}) {
         {clientsQuery.isFetching&&clients.length>0&&<div role="status" className="workspace-updating">Updating workspace…</div>}
         <header>
           <span className="crumb">
-            Workspace <span>/</span>{" "}
+            <button type="button" className="crumb-link" onClick={() => navigate('/app/clients')}>Workspace</button>
+            <span>/</span>
             {utilityPage ? (loc.pathname==='/settings'?'Manage clients':'Account') : page === "review"
               ? "Draft review"
               : page === "clients"
                 ? "Clients"
-                : page === "clientWorkspace"
-                  ? `Clients / ${activeClient?.name}`
-                  : page === "draftWorkspace"
-                    ? `Clients / ${activeClient?.name ?? ''} / Draft`
+                : page === "clientWorkspace" || page === "draftWorkspace"
+                  ? <><button type="button" className="crumb-link" onClick={() => navigate('/app/clients')}>Clients</button><span>/</span>{activeClient?.name}{page === "draftWorkspace" ? " / Draft" : ""}</>
                     : "Review history"}
           </span>
           <div className="header-right">
@@ -722,7 +719,7 @@ function App({user}:{user:User}) {
             <Link to="/account" className="avatar" aria-label="Open account">{user.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</Link>
           </div>
         </header>
-        {utilityPage ? <div className="content utility-content">{loc.pathname==='/settings' ? <SettingsPage user={user} logout={()=>void auth.logout()}/> : <AccountPage user={user}/>}</div> : !activeClient ? <EmptyWorkspace/> : <>
+        {!clientsLoaded ? (showClientsSkeleton ? <ClientsGridSkeleton/> : clientsTimedOut ? <div className="content"><div className="empty-state" role="alert"><b>Could not load clients</b><span>The request took too long. Please try again.</span><button onClick={()=>setClientRetry(v=>v+1)}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText('Client list request timed out')}>Copy details</button></div></div> : null) : clientError ? <div className="content"><div className="empty-state" role="alert"><b>Could not load clients</b><span>{clientError}</span><button onClick={()=>{setClientError('');setClientsLoaded(false);setClientRetry(v=>v+1)}}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText(clientError)}>Copy details</button></div></div> : utilityPage ? <div className="content utility-content">{loc.pathname==='/settings' ? <SettingsPage user={user} logout={()=>void auth.logout()}/> : <AccountPage user={user}/>}</div> : !activeClient ? <EmptyWorkspace/> : <>
         {recovered && (
           <div className="recover">
             <CheckCircle2 size={15} /> Draft recovered from this browser

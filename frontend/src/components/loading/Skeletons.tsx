@@ -21,9 +21,23 @@ export function ClientCardSkeleton() {
 }
 
 export function ClientsGridSkeleton({ count = 6 }: { count?: number }) {
-  return <SkeletonRegion className="vg-skeleton-client-region"><div className="vg-skeleton-client-grid">
-    {Array.from({ length: count }, (_, i) => <CardShape key={i} />)}
-  </div></SkeletonRegion>;
+  return <SkeletonRegion className="vg-skeleton-client-page">
+    <div className="title-row">
+      <div className="vg-skeleton-client-heading"><Skeleton width={94} height={9} /><Skeleton width={142} height={38} /><Skeleton width={282} height={12} /></div>
+      <Skeleton width={120} height={41} />
+    </div>
+    <div className="vg-skeleton-client-tools"><Skeleton width={190} height={34} /><Skeleton width={96} height={34} /><Skeleton width={72} height={34} /></div>
+    <div className="client-list">
+      {Array.from({ length: count }, (_, i) => <div className="vg-skeleton-client-row" key={i}>
+        <Skeleton className="vg-skeleton-avatar" width={35} height={35} />
+        <span className="vg-skeleton-client-copy"><Skeleton width={`${45 + i % 3 * 8}%`} height={13} /><Skeleton width="75%" height={10} /></span>
+        <Skeleton className="vg-skeleton-client-chip" width={68} height={23} />
+        <Skeleton width={42} height={11} /><Skeleton width={56} height={11} />
+        <Skeleton width={36} height={11} /><Skeleton width={80} height={11} />
+        <Skeleton width={91} height={12} /><Skeleton width={76} height={12} />
+      </div>)}
+    </div>
+  </SkeletonRegion>;
 }
 
 export function WorkspaceHeaderSkeleton() {
