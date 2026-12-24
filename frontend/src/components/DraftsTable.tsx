@@ -2,11 +2,17 @@ import { useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, ArrowUpRight, AlertTriangle, LayoutGrid, List, Plus, Search } from 'lucide-react';
 import type { Draft, DraftStatus } from '../services/api';
 import { DraftCard } from './DraftCard';
+import { DraftsGridSkeleton } from './loading/DraftsGridSkeleton';
+import { DraftsTableSkeleton } from './loading/Skeletons';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 
 interface DraftsTableProps {
   drafts: Draft[];
   maxLength?: number;
   loading?: boolean;
+  hasLoaded?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onOpen: (draft: Draft) => void;
   onCreate: () => void;
   onArchive: (draft: Draft) => void;
@@ -25,6 +31,9 @@ export function DraftsTable({
   drafts,
   maxLength,
   loading,
+  hasLoaded = false,
+  error,
+  onRetry,
   onOpen,
   onCreate,
   onArchive,
@@ -33,6 +42,7 @@ export function DraftsTable({
   const [statusFilter, setStatusFilter] = useState<'all' | DraftStatus>('all');
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const { showSkeleton, timedOut } = useSkeletonLoading(Boolean(loading && !hasLoaded));
 
   const filtered = useMemo(() => {
     return drafts.filter((d) => {
@@ -81,9 +91,19 @@ export function DraftsTable({
         </div>
       </div>
 
-      {loading ? (
-        <div className="empty-state">Loading drafts…</div>
-      ) : filtered.length === 0 ? (
+      {showSkeleton ? (
+        viewMode === 'grid' ? <DraftsGridSkeleton /> : <DraftsTableSkeleton />
+      ) : (timedOut && !hasLoaded) || (error && !hasLoaded) ? (
+        <div className="empty-state" role="alert">
+          <b>{timedOut && !error ? 'Draft loading timed out' : 'Could not load drafts'}</b>
+          <span>{error || 'The request took too long. Please try again.'}</span>
+          <div>
+            <button className="textbtn" onClick={() => onRetry?.()}>Retry</button>
+            <button className="textbtn" onClick={() => void navigator.clipboard?.writeText(error || 'Draft loading timed out')}>Copy details</button>
+          </div>
+        </div>
+      ) : loading && !hasLoaded ? null : (
+      filtered.length === 0 ? (
         <div className="empty-state">
           <b>No drafts match this filter</b>
           <span>Create a new draft or switch status filters.</span>
@@ -192,7 +212,9 @@ export function DraftsTable({
             </tbody>
           </table>
         </div>
-      )}
+      ))}
+      {loading && drafts.length > 0 && <span className="sub" role="status">Updating drafts…</span>}
+      {error && hasLoaded && <span className="sub" role="status">Could not refresh drafts. Showing saved results.</span>}
     </div>
   );
 }

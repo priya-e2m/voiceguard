@@ -1,74 +1,64 @@
-import {useRevision} from '../services/live';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Draft, type DraftStatus } from '../services/api';
+import { useRevision } from '../services/live';
+import { queryKeys } from '../lib/queryKeys';
+import { useQueryUserId } from '../lib/queryProvider';
 
 export function useDrafts(clientId: string) {
-  const revision=useRevision();
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    if (!clientId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.drafts(clientId, true);
-      setDrafts(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load drafts');
-    } finally {
-      setLoading(false);
-    }
-  }, [clientId]);
+  const userId = useQueryUserId();
+  const queryClient = useQueryClient();
+  const revision = useRevision();
+  const key = useMemo(() => queryKeys.drafts(userId, clientId), [clientId, userId]);
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => api.drafts(clientId, true),
+    enabled: Boolean(clientId),
+    staleTime: 30_000,
+    // Draft text must stay in memory and is deliberately excluded from persisted storage.
+    meta: { persist: false },
+  });
 
   useEffect(() => {
-    void reload();
-  }, [reload,revision]);
+    if (revision > 0) void queryClient.invalidateQueries({ queryKey: key });
+  }, [key, queryClient, revision]);
 
-  const createDraft = useCallback(
-    async (title: string, content = '') => {
-      const created = await api.createDraft(clientId, { title, content });
-      setDrafts((prev) => [created, ...prev]);
-      return created;
-    },
-    [clientId]
-  );
+  const reload = useCallback(async () => {
+    await query.refetch({ throwOnError: true });
+  }, [query.refetch]);
 
-  const updateDraft = useCallback(
-    async (
-      draftId: string,
-      patch: { title?: string; content?: string; status?: DraftStatus; score?: number | null; note?: string }
-    ) => {
-      const updated = await api.updateDraft(clientId, draftId, patch);
-      setDrafts((prev) => prev.map((d) => (d.id === draftId ? updated : d)));
-      return updated;
-    },
-    [clientId]
-  );
+  const createDraft = useCallback(async (title: string, content = '') => {
+    const created = await api.createDraft(clientId, { title, content });
+    queryClient.setQueryData<Draft[]>(key, (prev) => [created, ...(prev ?? [])]);
+    return created;
+  }, [clientId, key, queryClient]);
 
-  const archiveDraft = useCallback(
-    async (draftId: string) => {
-      const updated = await api.archiveDraft(clientId, draftId);
-      setDrafts((prev) => prev.map((d) => (d.id === draftId ? updated : d)));
-      return updated;
-    },
-    [clientId]
-  );
+  const updateDraft = useCallback(async (
+    draftId: string,
+    patch: { title?: string; content?: string; status?: DraftStatus; score?: number | null; note?: string },
+  ) => {
+    const updated = await api.updateDraft(clientId, draftId, patch);
+    queryClient.setQueryData<Draft[]>(key, (prev) => prev?.map((draft) => draft.id === draftId ? updated : draft));
+    return updated;
+  }, [clientId, key, queryClient]);
 
-  const unarchiveDraft = useCallback(
-    async (draftId: string) => {
-      const updated = await api.unarchiveDraft(clientId, draftId);
-      setDrafts((prev) => prev.map((d) => (d.id === draftId ? updated : d)));
-      return updated;
-    },
-    [clientId]
-  );
+  const archiveDraft = useCallback(async (draftId: string) => {
+    const updated = await api.archiveDraft(clientId, draftId);
+    queryClient.setQueryData<Draft[]>(key, (prev) => prev?.map((draft) => draft.id === draftId ? updated : draft));
+    return updated;
+  }, [clientId, key, queryClient]);
+
+  const unarchiveDraft = useCallback(async (draftId: string) => {
+    const updated = await api.unarchiveDraft(clientId, draftId);
+    queryClient.setQueryData<Draft[]>(key, (prev) => prev?.map((draft) => draft.id === draftId ? updated : draft));
+    return updated;
+  }, [clientId, key, queryClient]);
 
   return {
-    drafts,
-    loading,
-    error,
+    drafts: query.data ?? [],
+    loading: query.isLoading,
+    hasLoaded: query.data !== undefined,
+    error: query.error instanceof Error ? query.error.message : null,
     reload,
     createDraft,
     updateDraft,

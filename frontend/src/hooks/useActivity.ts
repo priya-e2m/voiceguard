@@ -1,31 +1,54 @@
-import {useRevision} from '../services/live';
-import { useCallback, useEffect, useState } from 'react';
-import { api, type ActivityEvent, type WorkspaceStats } from '../services/api';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../services/api';
+import { useRevision } from '../services/live';
+import { queryKeys } from '../lib/queryKeys';
+import { useQueryUserId } from '../lib/queryProvider';
 
 export function useActivity(clientId: string) {
-  const revision=useRevision();
-  const [events, setEvents] = useState<ActivityEvent[]>([]);
-  const [stats, setStats] = useState<WorkspaceStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const userId = useQueryUserId();
+  const queryClient = useQueryClient();
+  const revision = useRevision();
+  const activityKey = useMemo(() => queryKeys.activity(userId, clientId), [clientId, userId]);
+  const statsKey = useMemo(() => queryKeys.workspaceStats(userId, clientId), [clientId, userId]);
 
-  const reload = useCallback(async () => {
-    if (!clientId) return;
-    setLoading(true);
-    try {
-      const [activityData, statsData] = await Promise.all([
-        api.activity(clientId),
-        api.workspaceStats(clientId),
-      ]);
-      setEvents(activityData);
-      setStats(statsData);
-    } finally {
-      setLoading(false);
-    }
-  }, [clientId]);
+  const activityQuery = useQuery({
+    queryKey: activityKey,
+    queryFn: () => api.activity(clientId),
+    enabled: Boolean(clientId),
+    staleTime: 30_000,
+    // Activity descriptions are user workspace data and stay in memory only.
+    meta: { persist: false },
+  });
+  const statsQuery = useQuery({
+    queryKey: statsKey,
+    queryFn: () => api.workspaceStats(clientId),
+    enabled: Boolean(clientId),
+    staleTime: 5 * 60_000,
+    meta: { persist: true },
+  });
 
   useEffect(() => {
-    void reload();
-  }, [reload,revision]);
+    if (revision > 0) {
+      void queryClient.invalidateQueries({ queryKey: activityKey });
+      void queryClient.invalidateQueries({ queryKey: statsKey });
+    }
+  }, [activityKey, queryClient, revision, statsKey]);
 
-  return { events, stats, loading, reload };
+  const reload = useCallback(async () => {
+    await Promise.all([
+      activityQuery.refetch({ throwOnError: true }),
+      statsQuery.refetch({ throwOnError: true }),
+    ]);
+  }, [activityQuery.refetch, statsQuery.refetch]);
+  const error = activityQuery.error ?? statsQuery.error;
+
+  return {
+    events: activityQuery.data ?? [],
+    stats: statsQuery.data ?? null,
+    loading: activityQuery.isLoading || statsQuery.isLoading,
+    hasLoaded: activityQuery.data !== undefined && statsQuery.data !== undefined,
+    error: error instanceof Error ? error.message : null,
+    reload,
+  };
 }

@@ -11,6 +11,8 @@ import { DraftsTable } from './DraftsTable';
 import { ActivityTimeline } from './ActivityTimeline';
 import { InsightsPanel } from './InsightsPanel';
 import { IngestionTracker } from './IngestionTracker';
+import { ChunkListSkeleton } from './loading/Skeletons';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 import { RetrievalTester } from './RetrievalTester';
 
 export type WorkspaceTab = 'drafts' | 'activity' | 'guide' | 'rules' | 'insights';
@@ -34,12 +36,17 @@ export function ClientWorkspaceView({
   const [newTitle, setNewTitle] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
 
-  const { drafts, loading: draftsLoading, createDraft, archiveDraft, unarchiveDraft } = useDrafts(client.id);
-  const { events, stats, loading: activityLoading } = useActivity(client.id);
+  const { drafts, loading: draftsLoading, hasLoaded: draftsLoaded, error: draftsError, reload: reloadDrafts, createDraft, archiveDraft, unarchiveDraft } = useDrafts(client.id);
+  const { events, stats, loading: activityLoading, hasLoaded: activityLoaded, error: activityError, reload: reloadActivity } = useActivity(client.id);
   const revision=useRevision();
   const [guideId,setGuideId]=useState<string>('');
   useEffect(()=>{let live=true;api.getGuides(client.id).then(gs=>{if(live)setGuideId(gs[0]?.id||'')}).catch(()=>{});return()=>{live=false};},[client.id,revision]);
   const [chunks, setChunks] = useState<GuideChunk[]>([]);
+  const [chunksLoading,setChunksLoading]=useState(false);
+  const [chunksError,setChunksError]=useState('');
+  const [loadedGuideId,setLoadedGuideId]=useState('');
+  const [chunkRetry,setChunkRetry]=useState(0);
+  const {showSkeleton:showChunksSkeleton,timedOut:chunksTimedOut}=useSkeletonLoading(chunksLoading&&loadedGuideId!==guideId);
   const [chunkSearch, setChunkSearch] = useState('');
   const { ingestion, error:ingestionError, loading: ingestionLoading, retryStep, refresh: refreshIngestion } = useIngestionStatus(
     client.id,
@@ -49,18 +56,24 @@ export function ClientWorkspaceView({
   useEffect(() => {
     if (tab !== 'guide' || !guideId) return;
     let cancelled = false;
+    setChunksLoading(true);
+    setChunksError('');
+    if(loadedGuideId!==guideId)setChunks([]);
     api
       .getGuideChunks(client.id, guideId)
       .then((data) => {
-        if (!cancelled) setChunks(data);
+        if (!cancelled) {setChunks(data);setLoadedGuideId(guideId);}
       })
-      .catch(() => {
-        if (!cancelled) setChunks([]);
+      .catch((error) => {
+        if (!cancelled) setChunksError(error instanceof Error?error.message:'Could not load guide sections');
+      })
+      .finally(()=>{
+        if (!cancelled) setChunksLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [client.id, tab, guideId,revision]);
+  }, [client.id, tab, guideId,revision,chunkRetry]);
 
   const hardRules = useMemo(
     () => rules.filter((r) => ['banned_word','product_name','max_length'].includes(r.rule_type)),
@@ -155,6 +168,9 @@ export function ClientWorkspaceView({
           drafts={drafts}
           maxLength={client.max_length}
           loading={draftsLoading}
+          hasLoaded={draftsLoaded}
+          error={draftsError}
+          onRetry={() => void reloadDrafts()}
           onOpen={onOpenDraft}
           onCreate={() => setShowNewModal(true)}
           onArchive={async (d) => {
@@ -172,6 +188,9 @@ export function ClientWorkspaceView({
         <ActivityTimeline
           events={events}
           loading={activityLoading}
+          hasLoaded={activityLoaded}
+          error={activityError}
+          onRetry={() => void reloadActivity()}
           onSelectDraft={(draftId) => {
             const found = drafts.find((d) => d.id === draftId);
             if (found) onOpenDraft(found);
@@ -209,9 +228,10 @@ export function ClientWorkspaceView({
           </div>
 
           {/* Ingestion Pipeline Tracker */}
-          {ingestionError&&client.guide_status==='Indexed'?<p className="sub">Ingestion history is unavailable for this existing guide.</p>:<IngestionTracker
+          {ingestionError?<div className="empty-state" role="alert"><b>Could not load ingestion status</b><span>{ingestionError}</span><div><button className="textbtn" onClick={()=>void refreshIngestion()}>Retry</button><button className="textbtn" onClick={()=>void navigator.clipboard?.writeText(ingestionError)}>Copy details</button></div></div>:<IngestionTracker
             ingestion={ingestion}
             loading={ingestionLoading}
+            onRetry={()=>void refreshIngestion()}
             onRetryStep={(stepKey) => void retryStep(stepKey)}
           />}
 
@@ -254,6 +274,7 @@ export function ClientWorkspaceView({
 
           {/* Guide sections / chunks list with embedding_status & search filter */}
           <div className="guidebox" style={{ padding: 16 }}>
+            {chunksLoading&&loadedGuideId===guideId&&<span className="sub" role="status">Updating guide sections…</span>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <strong style={{ fontSize: 14 }}>Guide sections ({filteredChunks.length})</strong>
               <div style={{ position: 'relative', minWidth: 220 }}>
@@ -267,7 +288,7 @@ export function ClientWorkspaceView({
                 />
               </div>
             </div>
-            {filteredChunks.length === 0 ? (
+            {showChunksSkeleton?<ChunkListSkeleton/>:chunksTimedOut||chunksError?<div className="empty-state" role="alert"><b>Could not load guide sections</b><span>{chunksError||'The request took too long.'}</span><button className="textbtn" onClick={()=>setChunkRetry(v=>v+1)}>Retry</button><button className="textbtn" onClick={()=>void navigator.clipboard?.writeText(chunksError||'Guide sections request timed out')}>Copy details</button></div>:filteredChunks.length === 0 ? (
               <p className="sub" style={{ margin: 0 }}>No guide sections match your filter.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -350,7 +371,7 @@ export function ClientWorkspaceView({
               <div className="panehead">
                 <b>Guide sections ({filteredChunks.length})</b>
               </div>
-              {filteredChunks.length === 0 ? (
+              {showChunksSkeleton?<ChunkListSkeleton/>:chunksTimedOut||chunksError?<div className="empty-state" role="alert"><b>Could not load guide sections</b><span>{chunksError||'The request took too long.'}</span><button className="textbtn" onClick={()=>setChunkRetry(v=>v+1)}>Retry</button><button className="textbtn" onClick={()=>void navigator.clipboard?.writeText(chunksError||'Guide sections request timed out')}>Copy details</button></div>:filteredChunks.length === 0 ? (
                 <p className="sub" style={{ margin: '8px 0 0' }}>No guide sections indexed yet.</p>
               ) : (
                 filteredChunks.map((c) => (
@@ -366,7 +387,7 @@ export function ClientWorkspaceView({
         );
       })()}
 
-      {tab === 'insights' && <InsightsPanel stats={stats} loading={activityLoading} />}
+      {tab === 'insights' && <InsightsPanel stats={stats} loading={activityLoading} error={activityError} onRetry={() => void reloadActivity()} />}
 
       {showNewModal && (
         <div className="overlay">

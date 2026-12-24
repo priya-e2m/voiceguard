@@ -76,6 +76,12 @@ import { brandScore, scoreBreakdown } from "./lib/score";
 import { ClientSidebarTree } from "./components/ClientSidebarTree";
 import { ClientWorkspaceView } from "./components/ClientWorkspaceView";
 import { DraftWorkspaceView } from "./components/DraftWorkspaceView";
+import { AuthPageSkeleton, ClientsGridSkeleton, HistoryTableSkeleton } from "./components/loading/Skeletons";
+import { useSkeletonLoading } from "./components/loading/useSkeletonLoading";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "./lib/queryKeys";
+import { UserQueryProvider, useQueryUserId } from "./lib/queryProvider";
+import { OfflineBanner } from "./components/OfflineBanner";
 type Snap = { text: string; items: Suggestion[] };
 function HighlightedDraft({
   text,
@@ -146,14 +152,56 @@ function App({user}:{user:User}) {
     null,
   );
   const revision=useRevision();
+  const queryUserId=useQueryUserId();
+  const queryClient=useQueryClient();
+  const fetchedClients=React.useRef<Client[]>([]);
+  const clientsQuery=useQuery({
+    queryKey:queryKeys.clients(queryUserId),
+    queryFn:async()=>{
+      const rows=await api.clients();
+      fetchedClients.current=rows;
+      return rows.map(({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,last_review,score})=>
+        ({id,name,industry,created_at,guide_status,rules_count,chunks_count,max_length,last_review,score}));
+    },
+    staleTime:30_000,
+    refetchOnMount:'always',
+    meta:{persist:true},
+  });
   const [clients, setClients] = React.useState<Client[]>([]);
   const [clientsLoaded,setClientsLoaded]=React.useState(false);
   const [clientError,setClientError]=React.useState('');
+  const [clientRetry,setClientRetry]=React.useState(0);
+  const {showSkeleton:showClientsSkeleton,timedOut:clientsTimedOut}=useSkeletonLoading(!clientsLoaded && clients.length===0);
   const [rules, setRules] = React.useState<Rule[]>([]);
-  const [history, setHistory] = React.useState<Review[]>([]);
+  const historyQuery=useQuery({
+    queryKey:queryKeys.history(queryUserId),
+    queryFn:()=>api.reviews(),
+    staleTime:30_000,
+    // Review text and suggestions remain in memory only.
+    meta:{persist:false},
+  });
+  const history=historyQuery.data??[];
+  const {showSkeleton:showHistorySkeleton,timedOut:historyTimedOut}=useSkeletonLoading(historyQuery.isLoading);
   const [otherReview,setOtherReview]=React.useState<Review|null>(null);
-  React.useEffect(()=>{void api.reviews().then(setHistory).catch(()=>{});},[revision]);
-  React.useEffect(()=>{let live=true;api.clients().then(list=>{if(live){setClients(list);setClientsLoaded(true);setClientError('');setClient(prev=>list.some(c=>c.id===prev)?prev:"");}}).catch(e=>{if(live){setClientsLoaded(true);setClientError(String(e));}});return()=>{live=false};},[revision]);
+  React.useEffect(()=>{if(revision>0)void queryClient.invalidateQueries({queryKey:queryKeys.history(queryUserId)});},[queryClient,queryUserId,revision]);
+  React.useEffect(()=>{
+    if(revision>0)void queryClient.invalidateQueries({queryKey:queryKeys.clients(queryUserId)});
+  },[revision,queryClient,queryUserId]);
+  React.useEffect(()=>{
+    if(clientsQuery.dataUpdatedAt&&clientsQuery.data){
+      const list=fetchedClients.current.length?fetchedClients.current:clientsQuery.data.map(c=>({...c,brand_voice:''}));
+      setClients(list as Client[]);
+      setClientsLoaded(true);
+      setClientError('');
+      setClient(prev=>list.some(c=>c.id===prev)?prev:'');
+    }else if(clientsQuery.isError&&!clientsQuery.data){
+      setClientsLoaded(true);
+      setClientError(clientsQuery.error instanceof Error?clientsQuery.error.message:'Could not load clients');
+    }
+  },[clientsQuery.data,clientsQuery.dataUpdatedAt,clientsQuery.error,clientsQuery.isError]);
+  React.useEffect(()=>{
+    if(clientRetry>0)void clientsQuery.refetch();
+  },[clientRetry]);
   const [client,setClient]=React.useState("");
   const [draft,setDraft]=React.useState("");
   const [availableDrafts,setAvailableDrafts]=React.useState<import('./types/api').Draft[]>([]);
@@ -596,8 +644,8 @@ function App({user}:{user:User}) {
       `${todo.length} suggestions ${action === "accept" ? "accepted" : "dismissed"}`,
     );
   }
-  if(!clientsLoaded)return <p>Loading workspace…</p>;
-  if(clientError)return <p role="alert">{clientError}</p>;
+  if(!clientsLoaded)return showClientsSkeleton?<ClientsGridSkeleton/>:clientsTimedOut?<div className="empty-state" role="alert"><b>Could not load clients</b><span>The request took too long. Please try again.</span><button onClick={()=>setClientRetry(v=>v+1)}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText('Client list request timed out')}>Copy details</button></div>:null;
+  if(clientError)return <div className="empty-state" role="alert"><b>Could not load clients</b><span>{clientError}</span><button onClick={()=>{setClientError('');setClientsLoaded(false);setClientRetry(v=>v+1)}}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText(clientError)}>Copy details</button></div>;
   const requestedClient=loc.pathname.match(/^\/clients\/([^/]+)/)?.[1];
   if(requestedClient&&!clients.some(c=>c.id===requestedClient))return <Navigate to="/app/clients" replace/>;
   const utilityPage=loc.pathname==='/settings'||loc.pathname==='/account';
@@ -654,6 +702,7 @@ function App({user}:{user:User}) {
         </div>
       </aside>
       <main className="main">
+        {clientsQuery.isFetching&&clients.length>0&&<div role="status" className="workspace-updating">Updating workspace…</div>}
         <header>
           <span className="crumb">
             Workspace <span>/</span>{" "}
@@ -835,8 +884,8 @@ function App({user}:{user:User}) {
               </select>
               <input type="date" aria-label="Filter history after date" />
             </div>
-            <div className="history">
-              {history
+            <div className="history" aria-busy={historyQuery.isFetching||undefined}>
+              {showHistorySkeleton?<HistoryTableSkeleton/>:historyTimedOut||historyQuery.isError?<div className="empty-state" role="alert"><b>Could not load review history</b><span>{historyQuery.error instanceof Error?historyQuery.error.message:historyTimedOut?'The request took too long.':''}</span><button onClick={()=>void historyQuery.refetch()}>Retry</button><button onClick={()=>void navigator.clipboard?.writeText(historyQuery.error instanceof Error?historyQuery.error.message:'Review history request timed out')}>Copy details</button></div>:history.length===0?<div className="empty-state"><b>No reviews yet</b><span>Completed reviews will appear here.</span></div>:history
                 .filter(
                   (h) =>
                     (historyClient === "All clients" ||
@@ -1837,7 +1886,7 @@ function VoiceGuardRoutes() {
   },[]);
   const {pathname}=location;
   React.useEffect(()=>user?startLive(user.id):undefined,[user?.id]);
-  if(user===undefined)return <p>Loading workspace…</p>;
+  if(user===undefined)return <AuthPageSkeleton/>;
   if(pathname==='/reset-password')return <AuthPage key={pathname}/>;
   if(pathname==='/clients')return <Navigate to="/app/clients" replace/>;
   if(['/login','/register','/forgot-password'].includes(pathname))
@@ -1848,12 +1897,13 @@ function VoiceGuardRoutes() {
     sessionStorage.setItem('vg-return',pathname+location.search);return <Navigate to="/login" replace/>;
   }
   if(pathname==='/setup')return <WorkspaceSetup/>;
-  if(protectedRoute&&user)return <><App key={user.id} user={user}/><Toast message={flash}/></>;
+  if(protectedRoute&&user)return <UserQueryProvider key={user.id} userId={user.id}><App user={user}/><Toast message={flash}/></UserQueryProvider>;
   return <><Public signedIn={!!user} onLogout={()=>void auth.logout()}/><Toast message={flash}/></>;
 }
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>
+      <OfflineBanner />
       <ErrorBoundary>
         <Routes>
           <Route path="*" element={<VoiceGuardRoutes />} />

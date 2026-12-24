@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CheckCircle2, Circle, Loader2, RotateCcw, SkipForward, XCircle } from 'lucide-react';
 import type { IngestionStatus, IngestionStep, IngestionStepKey, IngestionStepState } from '../services/api';
+import { IngestionTrackerSkeleton } from './loading/Skeletons';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 
 const STEP_LABELS: Record<IngestionStepKey, string> = {
   uploaded: 'Uploaded',
@@ -26,6 +28,7 @@ interface IngestionTrackerProps {
   ingestion: IngestionStatus | null;
   loading?: boolean;
   onRetryStep?: (stepKey: IngestionStepKey) => void;
+  onRetry?: () => void;
 }
 
 function StepIcon({ state }: { state: IngestionStepState }) {
@@ -36,16 +39,20 @@ function StepIcon({ state }: { state: IngestionStepState }) {
   return <Circle size={16} color="#9ca3af" />;
 }
 
-export function IngestionTracker({ ingestion, loading, onRetryStep }: IngestionTrackerProps) {
+export function IngestionTracker({ ingestion, loading, onRetryStep, onRetry }: IngestionTrackerProps) {
   const [showDetails, setShowDetails] = useState(false);
+  const { showSkeleton, timedOut } = useSkeletonLoading(Boolean(loading && !ingestion));
 
   if (!ingestion) {
+    if (showSkeleton) return <IngestionTrackerSkeleton />;
+    if (timedOut) return <div className="empty-state" role="alert"><b>Ingestion status timed out</b><span>The latest guide status is taking too long to load.</span><button className="textbtn" onClick={onRetry}>Retry</button></div>;
+    if (loading) return null;
     return (
       <div className="guidebox" style={{ padding: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <b style={{ fontSize: 13 }}>Ingestion pipeline</b>
           <span className="sub" style={{ fontSize: 12 }}>
-            {loading ? 'Loading ingestion pipeline…' : 'Waiting for a guide'}
+            Waiting for a guide
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>

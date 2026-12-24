@@ -1,4 +1,5 @@
 import {createClient, type Session} from '@supabase/supabase-js';
+import {clearQueryCachesForUser} from '../lib/queryProvider';
 
 export type User={id:string;name:string;email:string};
 export interface AuthProvider{
@@ -28,8 +29,12 @@ export function clearDraftCache(){
  for(const key of Object.keys(sessionStorage))if(key.startsWith('vg-draft-'))sessionStorage.removeItem(key);
 }
 export function changed(){window.dispatchEvent(new Event('voiceguard-auth'));}
+let trackedUserId:string|null=null;
 export function onAuthChange(cb:()=>void){
- const {data}=supabase.auth.onAuthStateChange((event)=>{
+ const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+  const nextId=session?.user.id||null;
+  if(trackedUserId&&trackedUserId!==nextId)void clearQueryCachesForUser(trackedUserId);
+  trackedUserId=nextId;
   if(event==='SIGNED_OUT')clearDraftCache();
   // Avoid calling Supabase methods from inside its auth callback.
   setTimeout(cb,0);
@@ -72,20 +77,22 @@ export const auth:AuthProvider={
  async register(name,email,password){
   const {data,error}=await supabase.auth.signUp({email,password,options:{data:{name},emailRedirectTo:location.origin+'/login'}});
   fail(error);if(!data.session)throw Error('Check your email to confirm your account before logging in.');
+  trackedUserId=data.session.user.id;
   changed();return toUser(data.session);
  },
  async login(email,password){
   const {data,error}=await supabase.auth.signInWithPassword({email,password});
   fail(error);if(!data.session)throw Error('Unable to log in.');
+  trackedUserId=data.session.user.id;
   changed();return toUser(data.session);
  },
- async logout(){const {error}=await supabase.auth.signOut();clearDraftCache();changed();fail(error);},
- async currentUser(){const {data}=await supabase.auth.getSession();return data.session?toUser(data.session):null;},
+ async logout(){const {data}=await supabase.auth.getSession();if(data.session)await clearQueryCachesForUser(data.session.user.id);const {error}=await supabase.auth.signOut();clearDraftCache();changed();fail(error);},
+ async currentUser(){const {data}=await supabase.auth.getSession();trackedUserId=data.session?.user.id||null;return data.session?toUser(data.session):null;},
  async changePassword(current,next){
   const {data}=await supabase.auth.getUser();
   if(!data.user?.email)throw Error('Sign in again.');
   const check=await supabase.auth.signInWithPassword({email:data.user.email,password:current});fail(check.error);
   const {error}=await supabase.auth.updateUser({password:next});fail(error);
  },
- async deleteAccount(){await authRequest('/account','DELETE');await supabase.auth.signOut();clearDraftCache();changed();}
+ async deleteAccount(){if(trackedUserId)await clearQueryCachesForUser(trackedUserId);await authRequest('/account','DELETE');await supabase.auth.signOut();trackedUserId=null;clearDraftCache();changed();}
 };

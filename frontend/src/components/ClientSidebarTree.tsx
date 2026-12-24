@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import {api,type Client} from '../services/api';
-import {useLiveData} from '../services/live';
+import {invalidate,useLiveData} from '../services/live';
+import { Skeleton, SkeletonRegion } from './ui/Skeleton';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 
 interface ClientSidebarTreeProps {
   clients: Client[];
@@ -12,8 +14,9 @@ interface ClientSidebarTreeProps {
 
 function TreeDrafts({clientId,onSelect}:{clientId:string;onSelect:(id:string)=>void}){
   const {data,error}=useLiveData(()=>api.drafts(clientId,false),[clientId]);
-  if(error)return <small>Workspace unavailable</small>;
-  if(!data)return <small>Loading drafts…</small>;
+  const {showSkeleton,timedOut}=useSkeletonLoading(!data&&!error);
+  if(error||timedOut){const detail=error||'Draft list loading timed out';return <small role="alert">Workspace unavailable. <button className="textbtn" onClick={invalidate}>Retry</button><button className="textbtn" onClick={()=>void navigator.clipboard?.writeText(detail)}>Copy details</button></small>;}
+  if(!data)return showSkeleton?<SkeletonRegion className="vg-tree-skeleton">{Array.from({length:2},(_,i)=><Skeleton key={i} width={i?'68%':'82%'} height="0.7rem"/>)}</SkeletonRegion>:null;
   if(!data.length)return <small>No drafts yet</small>;
   return <div className="tree-children">{data.map(d=><button key={d.id} className="tree-item" onClick={()=>onSelect(d.id)}>{d.title}</button>)}</div>;
 }

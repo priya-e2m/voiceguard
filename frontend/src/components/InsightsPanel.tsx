@@ -1,17 +1,29 @@
 import type { WorkspaceStats } from '../services/api';
+import { InsightsSkeleton } from './loading/Skeletons';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 
 interface InsightsPanelProps {
   stats: WorkspaceStats | null;
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-export function InsightsPanel({ stats, loading }: InsightsPanelProps) {
-  if (loading || !stats) {
-    return <div className="empty-state">Loading workspace insights…</div>;
+export function InsightsPanel({ stats, loading, error, onRetry }: InsightsPanelProps) {
+  const { showSkeleton, timedOut } = useSkeletonLoading(Boolean(loading && !stats));
+  if (!stats) {
+    if (showSkeleton) return <InsightsSkeleton />;
+    if (error || timedOut) {
+      const detail = error || 'The request took too long. Please try again.';
+      return <div className="empty-state" role="alert"><b>{timedOut && !error ? 'Insights loading timed out' : 'Could not load insights'}</b><span>{detail}</span><div><button className="textbtn" onClick={onRetry}>Retry</button><button className="textbtn" onClick={() => void navigator.clipboard?.writeText(detail)}>Copy details</button></div></div>;
+    }
+    if (loading) return null;
+    return <div className="empty-state">Insights are unavailable.</div>;
   }
 
   return (
-    <div className="insights-panel">
+    <div className="insights-panel" aria-busy={loading || undefined}>
+      {loading && <span className="sub" role="status">Updating insights…</span>}
       <div className="insights-kpis">
         <div className="kpi-card">
           <span>Average Score</span>

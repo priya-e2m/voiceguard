@@ -1,0 +1,23 @@
+.vg-drafts-grid-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.vg-drafts-grid-skeleton-card {
+  display: flex;
+  min-height: 142px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid var(--edge, #ddd);
+  border-radius: var(--radius, 6px);
+  background: var(--surface, #fff);
+}
+
+.vg-drafts-grid-skeleton-card > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+}

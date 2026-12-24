@@ -9,6 +9,8 @@ import { brandScore } from '../lib/score';
 import { SaveIndicator } from './SaveIndicator';
 import { VersionList } from './VersionList';
 import { VersionDiff } from './VersionDiff';
+import { EditorSkeleton } from './loading/Skeletons';
+import { useSkeletonLoading } from './loading/useSkeletonLoading';
 
 interface DraftWorkspaceViewProps {
   client: Client;
@@ -24,6 +26,10 @@ export function DraftWorkspaceView({
   onNotify,
 }: DraftWorkspaceViewProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftLoading,setDraftLoading]=useState(true);
+  const [draftLoadError,setDraftLoadError]=useState('');
+  const [draftLoadRetry,setDraftLoadRetry]=useState(0);
+  const {showSkeleton:showEditorSkeleton,timedOut:draftTimedOut}=useSkeletonLoading(draftLoading);
   const [content, setContent] = useState('');
   const [review, setReview] = useState<Review | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -45,6 +51,11 @@ export function DraftWorkspaceView({
 
   useEffect(() => {
     let active = true;
+    setDraft(null);
+    setContent('');
+    setReview(null);
+    setDraftLoading(true);
+    setDraftLoadError('');
     api
       .draft(client.id, draftId)
       .then((d) => {
@@ -54,11 +65,12 @@ export function DraftWorkspaceView({
         void api.reviews(client.id).then(rows=>{if(active)setReview(rows.find(r=>r.draft_id===draftId)||null)}).catch(()=>{});
         setViewingVersion(null);
       })
-      .catch(() => onNotify('Could not load draft'));
+      .catch((error) => {if(active)setDraftLoadError(error instanceof Error?error.message:'Could not load draft')})
+      .finally(()=>{if(active)setDraftLoading(false)});
     return () => {
       active = false;
     };
-  }, [client.id, draftId]);
+  }, [client.id, draftId,draftLoadRetry]);
 
   const { status: saveStatus, isDirty, lastSavedAt, flush } = useAutosave({
     storageKey: `vg-draft-${client.id}-${draftId}`,
@@ -191,7 +203,7 @@ export function DraftWorkspaceView({
   if (!draft) {
     return (
       <section className="content">
-        <div className="empty-state">Loading draft…</div>
+        {showEditorSkeleton?<EditorSkeleton/>:draftTimedOut||draftLoadError?<div className="empty-state" role="alert"><b>Could not load draft</b><span>{draftLoadError||'The request took too long. Please try again.'}</span><button className="textbtn" onClick={()=>setDraftLoadRetry(v=>v+1)}>Retry</button><button className="textbtn" onClick={()=>void navigator.clipboard?.writeText(draftLoadError||'Draft request timed out')}>Copy details</button></div>:null}
       </section>
     );
   }

@@ -1,4 +1,6 @@
 /* Client and saved draft workspaces */
+.workspace-updating{position:sticky;top:0;z-index:5;padding:7px 14px;border-bottom:1px solid var(--edge);background:var(--panel);color:var(--muted);font-size:12px}
+.vg-offline-banner{position:fixed;z-index:100;inset:0 0 auto;padding:8px 16px;text-align:center;background:var(--panel);color:var(--ink);border-bottom:1px solid var(--edge);font-size:12px}
 .tree-children{padding-left:16px;max-height:240px;overflow:auto}
 .tree-children .tree-item{font-size:12px}
 .app .content:has(>.workspace-tabs,>.draft-breadcrumbs){
