@@ -211,7 +211,7 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
     { label: 'Rewrite existing copy', value: `Rewrite this in ${client.name}'s brand voice: [paste your text here]` },
   ];
 
-  return <div className={`vg-assistant${compact ? ' is-compact' : ''}`}>
+  return <div className={`vg-assistant${compact ? ' is-compact' : ''}${sessions.length === 0 ? ' is-empty' : ''}`}>
     <aside className="vg-assistant-sessions">
       <div className="vg-assistant-rail-head"><span>Chats</span><button className="textbtn" onClick={() => void newChat()} aria-label="New chat"><Plus size={15} /> New</button></div>
       <div className="vg-assistant-session-list">
@@ -259,8 +259,8 @@ export function BrandAssistant({ client, onNotify, onGoGuide, initialPrompt = ''
         </article>)}
         <div ref={lastMessageRef} />
       </div>
-      <div className={`vg-assistant-status${sending ? ' active' : ''}`} aria-live="polite" aria-atomic="true">
-        {sending ? <><span className="vg-assistant-status-dot" />{progress.label || progressLabels[progress.step || 'reading_guide'] || 'Checking answer'}</> : retryAfter > 0 ? <span role="status">Please wait {retryAfter}s before sending another request.</span> : sendError ? <span role="alert">{sendError} <button className="textbtn" onClick={() => void send(retryText)}>Retry</button></span> : null}
+      <div className={`vg-assistant-status${sending ? ' active' : ''}${sendError ? ' has-error' : ''}`} aria-live="polite" aria-atomic="true">
+        {sending ? <><span className="vg-assistant-status-dot" />{progress.label || progressLabels[progress.step || 'reading_guide'] || 'Checking answer'}</> : retryAfter > 0 ? <span role="status">Please wait {retryAfter}s before sending another request.</span> : sendError ? <><span role="alert">{sendError}</span><button className="vg-assistant-retry" onClick={() => void send(retryText)}>Retry request</button></> : null}
       </div>
       <div className="vg-assistant-composer">
         <div className="vg-assistant-quick-actions">{quickActions.map((action) => <button key={action} onClick={() => insertAction(action)}>{action}</button>)}</div>

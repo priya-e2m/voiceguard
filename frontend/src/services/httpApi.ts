@@ -17,7 +17,14 @@ async function request<T = any>(path: string, method = 'GET', body?: unknown): P
       body: body === undefined ? undefined : form ? body : JSON.stringify(body)
     });
   } catch (error) {
-    if (error instanceof TypeError) throw new Error('Could not reach the VoiceGuard API. Check the frontend VITE_API_URL and make sure the backend allows this site in CORS.');
+    if (error instanceof TypeError) {
+      const localFrontend = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+      const localApi = /^(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(base.replace(/^https?:\/\//i, ''));
+      const nextStep = localFrontend && !localApi
+        ? ' This local frontend cannot call the production API with the current production-only CORS policy. Run the local backend or open the deployed frontend.'
+        : ' Check that the API URL is correct and the backend is running.';
+      throw new Error(`Could not reach the VoiceGuard API.${nextStep}`);
+    }
     throw error;
   }
   if (!response.ok) {
