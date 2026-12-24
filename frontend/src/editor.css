@@ -163,7 +163,18 @@
 .app .history .histrow:hover { background:var(--panel) }
 .app .history .histrow span:first-child { color:var(--ink); font-size:18px; letter-spacing:-.03em }
 .app .history-detail { grid-template-columns:repeat(2,minmax(0,1fr)) }
-.app .history-detail .editor { padding:20px }
+.app .history-detail .editor {
+  height:min(70vh,720px);
+  min-height:420px;
+  overflow:auto;
+  padding:0;
+}
+.app .history-detail .editor .panehead {
+  position:sticky;
+  top:0;
+  z-index:1;
+}
+.app .history-detail-page .history-rereview { margin:0 0 28px; }
 @container (max-width:1050px) {
   .app .review .progress-copy { flex-basis:100%; margin-bottom:6px }
   .app .review .progress { display:none }

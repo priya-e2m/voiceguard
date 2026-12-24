@@ -927,7 +927,7 @@ function App({user}:{user:User}) {
             </div>
           </section>
         ) : page === "detail" ? (
-          <section className="content">
+          <section className="content history-detail-page">
             <button className="quiet" onClick={() => navigate("/history")}>
               ← Review history
             </button>
@@ -1018,7 +1018,7 @@ function App({user}:{user:User}) {
               </div>
             </div>
             <button
-              className="primary"
+              className="primary history-rereview"
               onClick={() =>
                 selectedHistory &&
                 startReview(
