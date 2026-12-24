@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
+import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Button, Clock, Footer, Nav } from './Common'
 import './public.css'
 import { Sections } from './Sections'
 import { AboutPage, ClientsPage, ContactPage, NotFoundPage } from './Pages'
+import { api, type Client } from '../services/api'
 
 function Home({signedIn}:{signedIn:boolean}){
   return <>
@@ -23,6 +25,10 @@ function Home({signedIn}:{signedIn:boolean}){
 
 export function Public({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()=>void}){
   const {pathname,hash,key}=useLocation()
+  const [clients,setClients]=useState<Client[]>([])
+  const [clientsLoading,setClientsLoading]=useState(false)
+  const [clientsError,setClientsError]=useState('')
+  const [clientRetry,setClientRetry]=useState(0)
   useEffect(()=>{
     document.title='VoiceGuard — Brand voice, protected';
     const id=requestAnimationFrame(()=>{
@@ -31,9 +37,18 @@ export function Public({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()
     })
     return ()=>cancelAnimationFrame(id)
   },[key,hash])
-  const Page=({'/clients':ClientsPage,'/about':AboutPage,'/contact':ContactPage} as Record<string,()=>React.ReactNode>)[pathname]??NotFoundPage
+  useEffect(()=>{
+    let active=true
+    if(pathname!=='/clients'||!signedIn){setClients([]);setClientsLoading(false);setClientsError('');return ()=>{active=false}}
+    setClientsLoading(true);setClientsError('')
+    void api.clients().then(rows=>{if(active)setClients(rows)}).catch(error=>{
+      if(active)setClientsError(error instanceof Error?error.message:'Could not load your clients.')
+    }).finally(()=>{if(active)setClientsLoading(false)})
+    return ()=>{active=false}
+  },[pathname,signedIn,clientRetry])
+  const Page=({'/about':AboutPage,'/contact':ContactPage} as Record<string,()=>React.ReactNode>)[pathname]??NotFoundPage
   return <div className="vg-public">
-    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}>{pathname==='/'?<Home signedIn={signedIn}/>:<Page/>}</main>
+    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}>{pathname==='/'?<Home signedIn={signedIn}/>:pathname==='/clients'?<ClientsPage signedIn={signedIn} clients={clients} loading={clientsLoading} error={clientsError} onRetry={()=>setClientRetry(value=>value+1)}/>:<Page/>}</main>
     <div className="vg-band"/><Footer/>
   </div>
 }

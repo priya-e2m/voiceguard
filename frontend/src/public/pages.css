@@ -48,6 +48,29 @@
 .vgp-missing { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:75vh; gap:18px; }
 .vgp-missing>span { font:400 clamp(96px,14vw,200px)/1 var(--action); font-variant-numeric:slashed-zero; letter-spacing:-.06em; }
 .vgp-missing .vg-button { margin-top:10px; }
+.vgp-clients-guest { min-height:320px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; }
+.vgp-clients-guest>small { color:var(--muted); font:600 11px/1 var(--action); letter-spacing:.12em; }
+.vgp-clients-guest h1 { margin:0; font:400 clamp(38px,5.5vw,66px)/1.04 var(--font); letter-spacing:-.055em; }
+.vgp-clients-guest>p { max-width:540px; }
+.vgp-guest-benefits { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.vgp-guest-benefits article { border-top:1px solid var(--line); padding:22px 8px; }
+.vgp-guest-benefits article>svg { margin-bottom:30px; }
+.vgp-guest-benefits h3 { margin:0 0 10px; font:400 22px/1.2 var(--font); }
+.vgp-client-loading { display:grid; gap:14px; padding:24px 0; color:var(--muted); }
+.vgp-client-loading span { display:block; height:66px; border:1px solid var(--line); background:linear-gradient(90deg,var(--surface) 25%,var(--panel) 50%,var(--surface) 75%); background-size:200% 100%; animation:vg-client-shimmer 1.5s ease-in-out infinite; }
+@keyframes vg-client-shimmer { to { background-position:-200% 0; } }
+.vgp-client-error,.vgp-client-empty { display:flex; align-items:center; flex-wrap:wrap; gap:14px; padding:24px 0; }
+.vgp-client-error p,.vgp-client-empty p { margin-right:auto; }
+.vgp-client-error>button { border:1px solid var(--line); background:transparent; padding:10px 16px; font:inherit; cursor:pointer; }
+.vgp-account-clients { border-top:1px solid var(--line); }
+.vgp-account-clients article { display:grid; grid-template-columns:minmax(190px,1fr) auto auto auto auto auto; align-items:center; gap:18px; min-height:78px; padding:14px 4px; border-bottom:1px solid var(--line); font-size:13px; }
+.vgp-account-client-identity { display:flex; align-items:center; gap:13px; min-width:0; }
+.vgp-account-client-identity>span { display:grid; place-items:center; width:35px; height:35px; border:1px solid var(--line); font-weight:600; }
+.vgp-account-client-identity h3 { margin:0 0 4px; font:500 17px/1.2 var(--font); }
+.vgp-account-client-identity small { color:var(--muted); }
+.vgp-account-status { padding:5px 9px; border:1px solid var(--line); font-size:11px; }
+.vgp-account-status.indexed { border-color:#91d7aa; }
+.vgp-account-status.pending { border-color:#e5cb7b; }
 @media(max-width:1100px) {
   .vg-public .vgp-section { padding:48px 32px; }
   .vgp-split { gap:24px; }
@@ -60,6 +83,9 @@
   .vgp-intro,.vgp-faq > div > p { margin-bottom:12px; }
   .vgp-four,.vgp-principles { margin-top:28px; }
   .vgp-tile .vgp-art { max-height:300px; }
+  .vgp-guest-benefits { grid-template-columns:1fr; }
+  .vgp-account-clients article { grid-template-columns:minmax(170px,1fr) auto auto; gap:12px; }
+  .vgp-account-clients article>:nth-child(4),.vgp-account-clients article>:nth-child(5) { display:none; }
 }
 @media(max-width:600px) {
   .vg-public .vgp-section { padding:40px 16px; }

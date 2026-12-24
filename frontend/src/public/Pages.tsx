@@ -74,8 +74,20 @@ function Study({ variant }: { variant: number }) {
   );
 }
 
-export function ClientsPage() {
- const clients:Client[]=[]; const error=null;
+export function ClientsPage({signedIn,clients,loading,error,onRetry}:{signedIn:boolean;clients:Client[];loading:boolean;error:string;onRetry:()=>void}) {
+ if(!signedIn)return <>
+  <section className="vg-frame vgp-section vgp-center vgp-clients-guest">
+   <small>BUILT FOR MULTI-CLIENT TEAMS</small><h1>Every client has a voice.<br/>Keep each one consistent.</h1>
+   <p>Bring brand guides, draft reviews, and clear edit history into one calm workspace.</p>
+   <div className="vg-actions"><Button to="/login">Sign in to view clients</Button><Button secondary to="/#features">Explore features</Button></div>
+  </section>
+  <Band/>
+  <section className="vg-frame vgp-section vgp-grid vgp-guest-benefits" aria-label="How VoiceGuard helps client teams">
+   <article><BookOpen size={22}/><h3>One guide per client</h3><p>Keep each client’s terminology, tone, and claims in its own workspace.</p></article>
+   <article><ScanText size={22}/><h3>Clear review notes</h3><p>See what needs attention and the brand rule behind each suggestion.</p></article>
+   <article><ShieldCheck size={22}/><h3>History you can revisit</h3><p>Keep review decisions and draft changes together for the team.</p></article>
+  </section>
+ </>;
   return (
     <>
       <section className="vg-frame vgp-section vgp-center">
@@ -84,25 +96,9 @@ export function ClientsPage() {
       <Band />
       <section
         className="vg-frame vgp-section"
-        aria-label="Sample client workspaces"
+        aria-label="Your client workspaces"
       >
-        {error && <p role="alert">{error}</p>}{clients?.length===0 && <p>No clients yet.</p>}
-      <div className="vgp-grid">
-          {clients?.map(({name,industry,id}, i) => (
-            <article key={name} className="vgp-tile">
-              <Study variant={i} />
-              <small>{industry}</small>
-              <h3>{name}</h3>
-              <p>{industry}</p>
-              <Button to={"/clients/" + id} secondary>
-                Open workspace
-              </Button>
-            </article>
-          ))}
-        </div>
-        <div className="vgp-center vgp-action">
-          <Button to="/app/clients">View all clients</Button>
-        </div>
+        {loading?<div className="vgp-client-loading" aria-busy="true" role="status"><span/><span/><span/>Loading your client workspaces…</div>:error?<div className="vgp-client-error" role="alert"><p>Could not load your client workspaces.</p><button type="button" onClick={onRetry}>Retry</button><Button secondary to="/app/clients">Open workspace</Button></div>:clients.length===0?<div className="vgp-client-empty"><p>You haven’t added a client yet.</p><Button to="/app/clients">Create your first client</Button></div>:<div className="vgp-account-clients">{clients.map(client=><article key={client.id}><div className="vgp-account-client-identity"><span>{client.name.slice(0,1).toUpperCase()}</span><div><h3>{client.name}</h3><small>{client.industry}</small></div></div><span className={'vgp-account-status '+client.guide_status.toLowerCase()}>{client.guide_status}</span><span>{client.rules_count} rules</span><span>{client.chunks_count} sections</span><span>{client.score===undefined?'—':`${Math.round(client.score)} score`}</span><Button secondary to={'/clients/'+client.id}>Open workspace</Button></article>)}</div>}
       </section>
     </>
   );
