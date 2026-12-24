@@ -5,12 +5,14 @@ import './public.css'
 import { Sections } from './Sections'
 import { AboutPage, ClientsPage, ContactPage, NotFoundPage } from './Pages'
 
-function Home(){
+function Home({signedIn}:{signedIn:boolean}){
   return <>
     <section className="vg-frame vg-hero">
       <h1><span>VOICEGUARD®</span><br/>{['Every','word,','on brand.'].map((word,i)=><span key={word} style={{animationDelay:i*50+'ms'}}>{word}{i<2?' ':''}</span>)}</h1>
       <p>VoiceGuard checks your drafts against each client’s brand guide and suggests edits for tone, terminology, and claims.</p>
-      <div className="vg-actions"><Button to="/review">Start reviewing</Button><Button secondary to="/clients">See examples</Button></div>
+      <div className="vg-actions">
+        {signedIn ? <><Button to="/app/clients">Open workspace</Button><Button secondary to="/review">Review a draft</Button></> : <><Button to="/review">Start reviewing</Button><Button secondary to="/#features">Explore features</Button></>}
+      </div>
     </section>
     <div className="vg-band"/>
     <div className="vg-meta vg-frame"><span>Brand content reviewer</span><span>Remote-first</span><Clock/></div>
@@ -29,9 +31,9 @@ export function Public({signedIn=false,onLogout}:{signedIn?:boolean;onLogout?:()
     })
     return ()=>cancelAnimationFrame(id)
   },[key,hash])
-  const Page=({'/':Home,'/clients':ClientsPage,'/about':AboutPage,'/contact':ContactPage} as Record<string,()=>React.ReactNode>)[pathname]??NotFoundPage
+  const Page=({'/clients':ClientsPage,'/about':AboutPage,'/contact':ContactPage} as Record<string,()=>React.ReactNode>)[pathname]??NotFoundPage
   return <div className="vg-public">
-    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}><Page/></main>
+    <Nav signedIn={signedIn} onLogout={onLogout}/><div className="vg-band"/><main key={pathname}>{pathname==='/'?<Home signedIn={signedIn}/>:<Page/>}</main>
     <div className="vg-band"/><Footer/>
   </div>
 }
