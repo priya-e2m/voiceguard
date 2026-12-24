@@ -89,8 +89,22 @@ class GeminiAssistantGenerator:
                 last_error = exc
             except Exception as exc:  # provider SDK errors should not expose prompt data
                 last_error = exc
-        logger.warning("assistant_generation_unavailable models=%s error=%s", models, type(last_error).__name__ if last_error else "unknown")
+            status_code = _provider_status_code(last_error)
+            logger.warning("assistant_generation_attempt_failed model=%s error=%s provider_status=%s",
+                           model, type(last_error).__name__ if last_error else "unknown", status_code or "unknown")
+        status_code = _provider_status_code(last_error)
+        logger.warning("assistant_generation_unavailable models=%s error=%s provider_status=%s",
+                       models, type(last_error).__name__ if last_error else "unknown", status_code or "unknown")
         raise HTTPException(503, detail={"error": "assistant_unavailable", "message": "AI is busy, try again in a few seconds."}, headers={"Retry-After": "5"})
+
+
+def _provider_status_code(exc: Exception | None) -> int | str | None:
+    """Extract only the upstream status code for logs, never prompts or keys."""
+    if exc is None:
+        return None
+    response = getattr(exc, "response", None)
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or getattr(response, "status_code", None)
+    return code if isinstance(code, (int, str)) else None
 
 
 def _normalize_request(text: str) -> str:
@@ -404,7 +418,8 @@ def process_message(
             except HTTPException:
                 raise
             except Exception as exc:
-                logger.warning("assistant_review_unavailable client_id=%s error=%s", client.id, type(exc).__name__)
+                logger.warning("assistant_review_unavailable client_id=%s error=%s provider_status=%s",
+                               client.id, type(exc).__name__, _provider_status_code(exc) or "unknown")
                 raise HTTPException(503, detail={"error": "assistant_unavailable", "message": "The tone checker is busy. Try again in a few seconds."}, headers={"Retry-After": "5"}) from exc
         else:
             last_ai = []
