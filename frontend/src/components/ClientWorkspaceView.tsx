@@ -2,7 +2,7 @@ import {useRevision} from '../services/live';
 import {downloadText} from './DiffView';
 import { Roll } from '../public/Common';
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Search, Upload } from 'lucide-react';
+import { Download, FileText, Search, Upload } from 'lucide-react';
 import { api, type Client, type Draft, type GuideChunk, type Rule } from '../services/api';
 import { useDrafts } from '../hooks/useDrafts';
 import { useActivity } from '../hooks/useActivity';
@@ -215,7 +215,7 @@ export function ClientWorkspaceView({
                   </p>
                 </div>
               </div>
-              {guideId&&<button onClick={()=>void api.guideText(client.id,guideId).then(g=>downloadText(g.filename.replace(/\.[^.]+$/,'.md'),g.text)).catch(e=>onNotify(String(e)))}>Download current guide (.md)</button>}
+              {guideId&&<button className="primary" onClick={()=>void api.guideText(client.id,guideId).then(g=>downloadText(g.filename.replace(/\.[^.]+$/,'.md'),g.text)).catch(e=>onNotify(String(e)))}><Download size={15} /> Download current guide (.md)</button>}
               <label className="primary upload">
                 <Roll><Upload size={15} /> {guideId||client.guide_status==='Indexed'?'Replace guide':'Upload guide'}</Roll>
                 <input
